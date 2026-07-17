@@ -11,6 +11,11 @@ export type Complexity = "simple" | "medium" | "complex";
 
 export const COMPLEXITIES: Complexity[] = ["simple", "medium", "complex"];
 
+/** 内容类型：普通文章 or 播客脚本 */
+export type ContentType = "article" | "podcast";
+
+export const CONTENT_TYPES: ContentType[] = ["article", "podcast"];
+
 export interface ArticleRow {
   id: number;
   title: string;
@@ -20,6 +25,7 @@ export interface ArticleRow {
   project_path: string | null;
   priority: Priority;
   complexity: Complexity | null;
+  content_type: ContentType | null;
   source: string;
   target_platforms: string;
   platform_status: string;

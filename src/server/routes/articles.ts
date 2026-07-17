@@ -9,6 +9,8 @@ import {
   ArticleRow,
   COMPLEXITIES,
   Complexity,
+  CONTENT_TYPES,
+  ContentType,
   PRIORITIES,
   Priority,
   PLATFORMS,
@@ -45,6 +47,11 @@ function normalizeComplexity(input: unknown): Complexity | null {
   return COMPLEXITIES.includes(input as Complexity) ? (input as Complexity) : null;
 }
 
+function normalizeContentType(input: unknown): ContentType | null {
+  if (input == null || input === "") return null;
+  return CONTENT_TYPES.includes(input as ContentType) ? (input as ContentType) : null;
+}
+
 function defaultPlatformStatus(platforms: string[]) {
   return Object.fromEntries(platforms.map((platform) => [platform, "pending"]));
 }
@@ -68,6 +75,7 @@ articlesRouter.get("/", (req, res) => {
   const priority = String(req.query.priority ?? "");
   const platform = String(req.query.platform ?? "");
   const complexity = String(req.query.complexity ?? "");
+  const contentType = String(req.query.content_type ?? "");
   const q = String(req.query.q ?? "").trim().toLowerCase();
 
   // 分页参数
@@ -88,6 +96,9 @@ articlesRouter.get("/", (req, res) => {
   }
   if (COMPLEXITIES.includes(complexity as Complexity)) {
     articles = articles.filter((article) => article.complexity === complexity);
+  }
+  if (CONTENT_TYPES.includes(contentType as ContentType)) {
+    articles = articles.filter((article) => article.content_type === contentType);
   }
   if (platform) {
     articles = articles.filter((article) => article.target_platforms.includes(platform));
@@ -154,12 +165,12 @@ articlesRouter.post("/", (req, res) => {
       .prepare(
         `
         INSERT INTO articles (
-          title, slug, status, review_round, project_path, priority, complexity, source,
+          title, slug, status, review_round, project_path, priority, complexity, content_type, source,
           target_platforms, platform_status, feishu_url, github_url, wechat_draft_url,
           target_audience, core_claim, estimated_words
         )
         VALUES (
-          @title, @slug, @status, @review_round, @project_path, @priority, @complexity, @source,
+          @title, @slug, @status, @review_round, @project_path, @priority, @complexity, @content_type, @source,
           @target_platforms, @platform_status, @feishu_url, @github_url, @wechat_draft_url,
           @target_audience, @core_claim, @estimated_words
         )
@@ -173,6 +184,7 @@ articlesRouter.post("/", (req, res) => {
         project_path: projectPath,
         priority: normalizePriority(req.body.priority),
         complexity: normalizeComplexity(req.body.complexity),
+        content_type: normalizeContentType(req.body.content_type),
         source: String(req.body.source ?? "user-request"),
         target_platforms: JSON.stringify(targetPlatforms),
         platform_status: JSON.stringify(defaultPlatformStatus(targetPlatforms)),
@@ -250,6 +262,7 @@ articlesRouter.put("/:id", (req, res) => {
   }
   if ("priority" in req.body) fields.priority = normalizePriority(req.body.priority);
   if ("complexity" in req.body) fields.complexity = normalizeComplexity(req.body.complexity);
+  if ("content_type" in req.body) fields.content_type = normalizeContentType(req.body.content_type);
   if ("review_round" in req.body) fields.review_round = Number(req.body.review_round);
 
   // 当状态改为 published 且尚未有 published_at 时自动填充

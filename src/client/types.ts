@@ -1,5 +1,6 @@
 export type ArticleStatus = "draft" | "in_review" | "approved" | "publishing" | "published";
 export type Priority = "low" | "medium" | "high";
+export type ContentType = "article" | "podcast";
 
 export interface Article {
   id: number;
@@ -9,6 +10,7 @@ export interface Article {
   review_round: number;
   project_path: string | null;
   priority: Priority;
+  content_type: ContentType | null;
   source: string;
   target_platforms: string[];
   platform_status: Record<string, string>;
@@ -129,6 +131,16 @@ export const PRIORITY_LABELS: Record<Priority, string> = {
   high: "高",
   medium: "中",
   low: "低"
+};
+
+export const CONTENT_TYPE_LABELS: Record<ContentType, string> = {
+  article: "文章",
+  podcast: "播客"
+};
+
+export const CONTENT_TYPE_BADGE: Record<ContentType, string> = {
+  article: "bg-blue-50 text-blue-800 border-blue-200",
+  podcast: "bg-violet-50 text-violet-800 border-violet-200"
 };
 
 /**

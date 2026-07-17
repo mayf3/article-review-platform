@@ -3,6 +3,7 @@ import {
   Article,
   ArticleStatus,
   Comment,
+  ContentType,
   DiffLine,
   DraftResponse,
   Priority,
@@ -16,6 +17,7 @@ interface ArticleListFilters {
   status?: ArticleStatus | "";
   priority?: Priority | "";
   platform?: string;
+  content_type?: ContentType | "";
   q?: string;
 }
 
@@ -26,6 +28,7 @@ export interface ArticlePayload {
   review_round?: number;
   project_path?: string | null;
   priority?: Priority;
+  content_type?: string | null;
   source?: string;
   target_platforms?: string[] | string;
   platform_status?: Record<string, string>;
@@ -92,6 +95,7 @@ export const api = {
         status: filters.status || undefined,
         priority: filters.priority || undefined,
         platform: filters.platform || undefined,
+        content_type: filters.content_type || undefined,
         q: filters.q || undefined
       })
     ),

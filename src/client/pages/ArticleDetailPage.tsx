@@ -23,6 +23,8 @@ import {
   ArchiveVersion,
   Article,
   Comment,
+  CONTENT_TYPE_BADGE,
+  CONTENT_TYPE_LABELS,
   DiffLine,
   DraftResponse,
   MarkdownParagraph,
@@ -774,6 +776,15 @@ export function ArticleDetailPage() {
               <span className="rounded-full border border-slate-200 bg-slate-50 px-2 py-0.5 text-xs font-medium text-slate-600">
                 第 {article.review_round} 轮
               </span>
+              {article.content_type ? (
+                <span
+                  className={`rounded-full border px-2 py-0.5 text-xs font-medium ${
+                    CONTENT_TYPE_BADGE[article.content_type]
+                  }`}
+                >
+                  {CONTENT_TYPE_LABELS[article.content_type]}
+                </span>
+              ) : null}
               {article.target_platforms.length > 0 ? (
                 article.target_platforms.map((platform) => (
                   <span
@@ -806,10 +817,18 @@ export function ArticleDetailPage() {
           </button>
         </div>
 
-        <div className="mt-4 grid gap-3 border-t border-slate-100 pt-4 text-sm text-slate-600 md:grid-cols-4">
+        <div className="mt-4 grid gap-3 border-t border-slate-100 pt-4 text-sm text-slate-600 md:grid-cols-5">
           <div>
             <span className="block text-xs text-slate-400">Slug</span>
             <span className="mt-1 block truncate font-medium text-ink">{article.slug}</span>
+          </div>
+          <div>
+            <span className="block text-xs text-slate-400">内容类型</span>
+            <span className="mt-1 block font-medium text-ink">
+              {article.content_type
+                ? CONTENT_TYPE_LABELS[article.content_type]
+                : "未设置"}
+            </span>
           </div>
           <div>
             <span className="block text-xs text-slate-400">目标读者</span>

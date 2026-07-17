@@ -57,6 +57,7 @@ export function initDb() {
       project_path TEXT,
       priority TEXT DEFAULT 'medium',
       complexity TEXT DEFAULT NULL,
+      content_type TEXT DEFAULT NULL,
       source TEXT DEFAULT 'user-request',
       target_platforms TEXT DEFAULT '[]',
       platform_status TEXT DEFAULT '{}',
@@ -132,6 +133,7 @@ export function initDb() {
 
   normalizeLegacyStatuses();
   addComplexityColumn();
+  addContentTypeColumn();
   seedDb();
 }
 
@@ -197,6 +199,13 @@ function addComplexityColumn() {
   const cols = db.prepare("PRAGMA table_info(articles)").all() as Array<{ name: string }>;
   if (!cols.some((c) => c.name === "complexity")) {
     db.exec("ALTER TABLE articles ADD COLUMN complexity TEXT DEFAULT NULL");
+  }
+}
+
+function addContentTypeColumn() {
+  const cols = db.prepare("PRAGMA table_info(articles)").all() as Array<{ name: string }>;
+  if (!cols.some((c) => c.name === "content_type")) {
+    db.exec("ALTER TABLE articles ADD COLUMN content_type TEXT DEFAULT NULL");
   }
 }
 
