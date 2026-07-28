@@ -62,6 +62,22 @@ export interface Review {
   reviewer: string;
   source: string;
   created_at: string;
+  /** 这份审稿审查的具体内容版本（content_versions.id）；旧审稿可能为 null */
+  reviewed_version_id?: number | null;
+}
+
+/** 一次不可覆盖的内容版本（对应后端 content_versions 记录） */
+export interface ContentVersion {
+  id: number;
+  article_id: number;
+  parent_version_id: number | null;
+  source_review_id: number | null;
+  created_by: string;
+  created_at: string;
+  change_summary: string | null;
+  content_digest: string;
+  file_name: string;
+  is_current: boolean;
 }
 
 export interface MarkdownParagraph {

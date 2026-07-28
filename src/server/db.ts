@@ -129,11 +129,26 @@ export function initDb() {
       created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
       updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
     );
+
+    -- 内容版本表：系统中关于"内容版本"的单一事实来源。
+    -- 每条记录对应一个不可覆盖的 archive/*.md 文件，draft.md 仍是工作副本。
+    CREATE TABLE IF NOT EXISTS content_versions (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      article_id INTEGER NOT NULL REFERENCES articles(id) ON DELETE CASCADE,
+      parent_version_id INTEGER REFERENCES content_versions(id) ON DELETE SET NULL,
+      source_review_id INTEGER REFERENCES reviews(id) ON DELETE SET NULL,
+      created_by TEXT NOT NULL DEFAULT 'agent',
+      created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+      change_summary TEXT,
+      content_digest TEXT NOT NULL,
+      file_name TEXT NOT NULL
+    );
   `);
 
   normalizeLegacyStatuses();
   addComplexityColumn();
   addContentTypeColumn();
+  addReviewedVersionIdColumn();
   seedDb();
 }
 
@@ -206,6 +221,17 @@ function addContentTypeColumn() {
   const cols = db.prepare("PRAGMA table_info(articles)").all() as Array<{ name: string }>;
   if (!cols.some((c) => c.name === "content_type")) {
     db.exec("ALTER TABLE articles ADD COLUMN content_type TEXT DEFAULT NULL");
+  }
+}
+
+/**
+ * 为 reviews 表增加 reviewed_version_id 列，使每份审稿绑定一个具体内容版本。
+ * 旧审稿该列为 NULL，继续兼容，不要求本轮迁移。
+ */
+function addReviewedVersionIdColumn() {
+  const cols = db.prepare("PRAGMA table_info(reviews)").all() as Array<{ name: string }>;
+  if (!cols.some((c) => c.name === "reviewed_version_id")) {
+    db.exec("ALTER TABLE reviews ADD COLUMN reviewed_version_id INTEGER REFERENCES content_versions(id) ON DELETE SET NULL");
   }
 }
 

@@ -2,7 +2,17 @@ import fs from "node:fs";
 import path from "node:path";
 import { Router } from "express";
 import { db, getArticleById, getArticleRows, getRuntimeArticlesPath } from "../db";
-import { ensureArticleProject } from "../services/markdown";
+import { ensureArticleProject, readDraftMarkdown } from "../services/markdown";
+import {
+  computeDigest,
+  createVersion,
+  getCurrentVersionId,
+  getVersionRow,
+  getVersionRowForArticle,
+  listVersions,
+  readVersionFile,
+  validateVersionRelations
+} from "../services/versions";
 import {
   ARTICLE_STATUSES,
   ArticleStatus,
@@ -208,6 +218,175 @@ articlesRouter.post("/", (req, res) => {
   }
 });
 
+// ============================================================
+// 内容版本（content_versions）—— 版本—审稿—修改版本 可追溯闭环
+// draft.md 始终是当前工作副本；正式创建版本时生成不可覆盖的 archive 快照。
+// 这些路由必须在 GET /:id 之前注册，以免被通配路径吞掉。
+// ============================================================
+
+/**
+ * GET /api/articles/:id/versions
+ * 列出一篇内容的全部版本（最新在前），标注当前正式版本。
+ */
+articlesRouter.get("/:id/versions", (req, res) => {
+  const article = getArticleById(Number(req.params.id));
+  if (!article) {
+    res.status(404).json({ error: "文章不存在" });
+    return;
+  }
+  res.json({ versions: listVersions(article.id) });
+});
+
+/**
+ * GET /api/articles/:id/versions/current
+ * 读取当前正式版本（即该文章最新的一条 content_versions 记录）。
+ */
+articlesRouter.get("/:id/versions/current", (req, res) => {
+  const article = getArticleById(Number(req.params.id));
+  if (!article) {
+    res.status(404).json({ error: "文章不存在" });
+    return;
+  }
+  const currentId = getCurrentVersionId(article.id);
+  if (currentId == null) {
+    res.status(404).json({ error: "该文章尚无正式版本" });
+    return;
+  }
+  const version = getVersionRowForArticle(article.id, currentId);
+  if (!version) {
+    res.status(404).json({ error: "当前版本不存在" });
+    return;
+  }
+  let markdown = "";
+  try {
+    markdown = readVersionFile(article, version.file_name);
+  } catch (err) {
+    res.status(500).json({ error: err instanceof Error ? err.message : "读取版本内容失败" });
+    return;
+  }
+  res.json({ version: { ...version, is_current: true }, markdown });
+});
+
+/**
+ * GET /api/articles/:id/versions/:versionId
+ * 读取指定版本（含磁盘上的真实内容）。
+ */
+articlesRouter.get("/:id/versions/:versionId", (req, res) => {
+  const article = getArticleById(Number(req.params.id));
+  if (!article) {
+    res.status(404).json({ error: "文章不存在" });
+    return;
+  }
+  const versionId = Number(req.params.versionId);
+  const version = getVersionRowForArticle(article.id, versionId);
+  if (!version) {
+    res.status(404).json({ error: "版本不存在或不属于该文章" });
+    return;
+  }
+  let markdown = "";
+  try {
+    markdown = readVersionFile(article, version.file_name);
+  } catch (err) {
+    res.status(500).json({ error: err instanceof Error ? err.message : "读取版本内容失败" });
+    return;
+  }
+  res.json({ version: { ...version, is_current: version.id === getCurrentVersionId(article.id) }, markdown });
+});
+
+/**
+ * POST /api/articles/:id/versions
+ * 创建新版本：把当前 draft.md（或传入 content）快照为一个不可覆盖版本。
+ *
+ * Body（均可选，除 articleId）:
+ *   content          — 指定版本内容；缺省时使用当前 draft.md 内容
+ *   parent_version_id    — 新版本基于哪个旧版本（初版为空）
+ *   source_review_id     — 新版本回应哪次审稿（非回应修改为空）
+ *   change_summary       — 本次修改说明
+ *   created_by           — 创建者标识
+ *
+ * 校验失败时不写库、不写文件，返回 422。
+ */
+articlesRouter.post("/:id/versions", (req, res) => {
+  const article = getArticleById(Number(req.params.id));
+  if (!article) {
+    res.status(404).json({ error: "文章不存在" });
+    return;
+  }
+
+  // content 缺省取当前 draft.md 工作副本
+  const content =
+    typeof req.body.content === "string"
+      ? req.body.content
+      : readDraftMarkdown(article).content;
+
+  const parentVersionId =
+    req.body.parent_version_id == null ? null : Number(req.body.parent_version_id);
+  const sourceReviewId =
+    req.body.source_review_id == null ? null : Number(req.body.source_review_id);
+
+  try {
+    validateVersionRelations({
+      articleId: article.id,
+      parentVersionId,
+      sourceReviewId
+    });
+  } catch (err) {
+    res.status(422).json({ error: err instanceof Error ? err.message : "版本关系校验失败" });
+    return;
+  }
+
+  try {
+    const result = createVersion({
+      articleId: article.id,
+      content,
+      parentVersionId,
+      sourceReviewId,
+      changeSummary: req.body.change_summary ?? null,
+      createdBy: req.body.created_by
+    });
+    res.status(201).json({ version: result.version });
+  } catch (err) {
+    res.status(422).json({ error: err instanceof Error ? err.message : "创建版本失败" });
+  }
+});
+
+/**
+ * GET /api/articles/:id/archive
+ * 兼容并升级旧的版本列表接口：优先返回 content_versions 表中的版本记录；
+ * 当文章尚无任何版本记录时，回退列出 archive/ 目录里的历史 .md 文件（只读兼容），
+ * 避免与旧前端断链。最终只此一套版本事实。
+ */
+articlesRouter.get("/:id/archive", (req, res) => {
+  const article = getArticleById(Number(req.params.id));
+  if (!article) {
+    res.status(404).json({ error: "文章不存在" });
+    return;
+  }
+
+  const tracked = listVersions(article.id);
+  if (tracked.length > 0) {
+    res.json({ versions: tracked });
+    return;
+  }
+
+  // 回退：尚未进入版本表的旧 archive 文件，只读兼容
+  if (!article.project_path) {
+    res.json({ versions: [] });
+    return;
+  }
+  const archiveDir = path.join(article.project_path, "archive");
+  if (!fs.existsSync(archiveDir)) {
+    res.json({ versions: [] });
+    return;
+  }
+  const legacy = fs
+    .readdirSync(archiveDir)
+    .filter((f) => f.endsWith(".md"))
+    .sort()
+    .map((f) => ({ filename: f, path: path.join(archiveDir, f) }));
+  res.json({ versions: legacy });
+});
+
 /**
  * GET /api/articles/:id
  * Returns one article metadata record by numeric id.
@@ -347,39 +526,6 @@ articlesRouter.get("/:id/content", (req, res) => {
   } catch (err) {
     res.status(500).json({ error: "读取草稿失败", detail: String(err) });
   }
-});
-
-/**
- * GET /api/articles/:id/archive
- * Returns archived draft versions for the article.
- */
-articlesRouter.get("/:id/archive", (req, res) => {
-  const article = getArticleById(Number(req.params.id));
-  if (!article) {
-    res.status(404).json({ error: "文章不存在" });
-    return;
-  }
-
-  if (!article.project_path) {
-    res.status(404).json({ error: "文章没有关联的项目目录，无法查看版本历史" });
-    return;
-  }
-
-  const archiveDir = path.join(article.project_path, "archive");
-  if (!fs.existsSync(archiveDir)) {
-    res.json({ versions: [] });
-    return;
-  }
-
-  const files = fs.readdirSync(archiveDir)
-    .filter((f) => f.endsWith(".md"))
-    .sort()
-    .map((f) => ({
-      filename: f,
-      path: path.join(archiveDir, f)
-    }));
-
-  res.json({ versions: files });
 });
 
 /**

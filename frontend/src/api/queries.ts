@@ -4,6 +4,7 @@ import type {
   Article,
   Comment,
   Complexity,
+  ContentVersion,
   Review,
   DraftContent,
   ArticleContent,
@@ -135,6 +136,48 @@ export function useArchiveVersions(id: number) {
       return data.versions;
     },
     enabled: !!id,
+  });
+}
+
+// 内容版本（content_versions）：版本—审稿—修改版本 可追溯闭环
+export function useContentVersions(articleId: number) {
+  return useQuery({
+    queryKey: ['content-versions', articleId],
+    queryFn: async () => {
+      const { data } = await apiClient.get<{ versions: ContentVersion[] }>(`/articles/${articleId}/versions`);
+      return data.versions;
+    },
+    enabled: !!articleId,
+  });
+}
+
+export function useCreateVersion(articleId: number) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (values: {
+      content?: string;
+      parent_version_id?: number | null;
+      source_review_id?: number | null;
+      change_summary?: string | null;
+      created_by?: string;
+    }) => {
+      const { data } = await apiClient.post<{ version: ContentVersion }>(`/articles/${articleId}/versions`, values);
+      return data.version;
+    },
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['content-versions', articleId] }),
+  });
+}
+
+export function useVersionMarkdown(articleId: number, versionId: number | null) {
+  return useQuery({
+    queryKey: ['content-version', articleId, versionId],
+    queryFn: async () => {
+      const { data } = await apiClient.get<{ version: ContentVersion; markdown: string }>(
+        `/articles/${articleId}/versions/${versionId}`,
+      );
+      return data;
+    },
+    enabled: !!articleId && versionId != null,
   });
 }
 
