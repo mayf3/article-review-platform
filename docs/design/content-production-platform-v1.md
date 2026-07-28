@@ -69,11 +69,13 @@ created_by
 created_at
 ```
 
-`content_type` 取值：
+长期产品类型：
 
 ```text
-content_type = article | image_text | podcast | video
+content_type = image_text | podcast | video
 ```
+
+> `article` 是现有数据和代码中的历史兼容值，产品语义等同于 `image_text`，不作为长期独立的第四种内容类型。当前不要求立即迁移或重命名已有 `article` 数据和代码。
 
 可以保留产品上已经存在的元数据，例如目标读者、目标平台、简介等。
 
@@ -348,6 +350,4 @@ draft → in_review → approved → publishing → published
 
 以下问题本 V1 **不闭合**，留待后续按真实需求决定：
 
-- `content_type` 的 `article` 与 `image_text` 在产品上的区分边界（图文是否需要区分纯文字与图文混排）；
-- 播客/视频资产的存储方式（本地文件引用 vs 外部对象存储引用）在第一条真实数据进入时再定；
-- 现有 `articles` 表内嵌的线性状态机，何时从内容平台迁移到 Workflow 侧（属代码演进，不在本文档范围）。
+- 播客/视频资产的存储方式（本地文件引用或外部对象存储引用），在第一条真实数据进入时再决定。
