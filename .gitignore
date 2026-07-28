@@ -5,7 +5,9 @@ node_modules/
 data/
 
 # Seed article data (drafts are read from ARTICLES_PATH at runtime)
-docs/
+# Ignore everything under docs/ except design documents.
+docs/*
+!docs/design/
 
 # Build output
 dist/
