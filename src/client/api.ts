@@ -116,7 +116,7 @@ export const api = {
     }),
   readDraft: (id: number) => request<DraftResponse>(`/api/articles/${id}/draft`),
   readVersion: (id: number, version: string) =>
-    request<VersionResponse>(`/api/articles/${id}/versions/${encodeURIComponent(version)}`),
+    request<VersionResponse>(`/api/articles/${id}/archives/${encodeURIComponent(version)}`),
   listArchives: (id: number) =>
     request<{ versions: ArchiveVersion[] }>(`/api/articles/${id}/archives`),
   diffVersions: (id: number, from: string, to = "draft") =>

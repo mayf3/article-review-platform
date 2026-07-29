@@ -185,8 +185,8 @@ export function useVersionContent(articleId: number, version: string | null) {
   return useQuery({
     queryKey: ['version', articleId, version],
     queryFn: async () => {
-      const { data } = await apiClient.get<{ articleId: number; version: string; markdown: string }>(
-        `/articles/${articleId}/versions/${version}`,
+      const { data } = await apiClient.get<{ articleId: number; fileName: string; markdown: string }>(
+        `/articles/${articleId}/archives/${version}`,
       );
       return data;
     },
