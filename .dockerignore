@@ -1,9 +1,16 @@
-node_modules
-frontend/node_modules
-data/tts/*
-dist
-.git
-.gitignore
-*.log
-.env
-.DS_Store
+# Only the root application and the prebuilt runtime client belong in the context.
+*
+!package.json
+!package-lock.json
+!tsconfig.json
+!vite.config.ts
+!postcss.config.js
+!tailwind.config.js
+!src/server/**/*.ts
+!src/client/**/*.ts
+!src/client/**/*.tsx
+!src/client/**/*.css
+!src/client/index.html
+!dist/client/index.html
+!dist/client/assets/*.js
+!dist/client/assets/*.css

@@ -1,5 +1,5 @@
 import React, { Suspense, lazy } from 'react';
-import { BrowserRouter, Routes, Route } from 'react-router-dom';
+import { BrowserRouter, Navigate, Routes, Route } from 'react-router-dom';
 import { ConfigProvider, App as AntApp } from 'antd';
 import zhCN from 'antd/locale/zh_CN';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -26,7 +26,7 @@ const App: React.FC = () => {
     <ConfigProvider locale={zhCN}>
       <AntApp>
         <QueryClientProvider client={queryClient}>
-          <BrowserRouter>
+          <BrowserRouter basename={import.meta.env.BASE_URL}>
             <ErrorBoundary>
               <Layout>
                 <Suspense fallback={
@@ -36,6 +36,7 @@ const App: React.FC = () => {
                 }>
                   <Routes>
                     <Route path="/" element={<KanbanPage />} />
+                    <Route path="/reviews" element={<Navigate to="/review-queue" replace />} />
                     <Route path="/review-queue" element={<ReviewQueuePage />} />
                     <Route path="/articles/:id" element={<ArticleDetailPage />} />
                     <Route path="/articles/:id/argument-map" element={<ArgumentMapPage />} />
