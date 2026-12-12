@@ -94,6 +94,38 @@
 
 *创建于 2026-05-08 by 小博*
 
+## 前端交付
+
+两个 Vite 项目各有自己的入口。使用 Node.js 22，在仓库根目录执行下表命令。
+
+| 入口 | 构建 | 路由和资源 |
+|---|---|---|
+| 根应用 `src/client` | `npm ci && npm run build` | Express 从 `dist/client` 提供 `/`、`/index.html`、`/articles/:id`（数字 ID）和 `/assets/` 下的 JS、CSS |
+| 网关应用 `frontend` | `npm ci --prefix frontend && npm run build --prefix frontend` | 网关将 `frontend/dist` 挂在 `/article-review/`，包含审稿队列和逻辑地图 |
+
+### 根应用
+
+按下方要求配置凭据后，用 `node --import tsx src/server/index.ts` 启动。
+浏览器使用 Basic 认证，页面和资源与 API 使用同一组凭据。浏览器写请求带有
+`Origin`，需要把实际受信任的页面来源明确加入 `ARTICLE_REVIEW_ALLOWED_ORIGINS`。
+缺少构建产物时页面返回 404，API 仍可独立使用。根路径下的 `/review-queue` 不属于这个应用。
+
+`Dockerfile` 在镜像内构建，`Dockerfile.runtime` 使用提前构建好的 `dist/client`。
+两者都在目标镜像中安装原生依赖。凭据在运行时注入。默认监听容器内的回环地址，
+单独映射端口不会使服务对外可用。不要把凭据写进镜像或 Vite 环境变量。
+
+构建后运行 `node --test scripts/delivery.test.mjs`，使用临时目录和内存数据库检查真实 HTTP 响应。
+
+### 网关应用
+
+在受信任且启用认证的网关内按以下顺序分流，保留现有 API 凭据和来源校验。
+
+1. 将 `/article-review/api/*` 代理至后端 `/api/*`，保留状态码和响应体。开发时 Vite 直接代理 `/api`。
+2. 按文件提供静态资源，缺失资源返回 404。
+3. 首页、`/article-review/review-queue`、`/article-review/articles/:id` 和其下的 `argument-map` 在直接访问或刷新时返回该应用的 `index.html`。旧入口 `/article-review/reviews` 也需返回该页面，浏览器会转到审稿队列。
+
+更新或回退时，将各自的 HTML 与对应的带哈希资源一起切换，避免混用两套产物。
+
 ## API security
 
 The API and the Vite development server bind to 127.0.0.1 by default.

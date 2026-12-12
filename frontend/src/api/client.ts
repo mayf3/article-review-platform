@@ -1,10 +1,9 @@
 import axios from 'axios';
 import type { AxiosError } from 'axios';
 
-// Nginx 代理: /article-review/api/* → http://127.0.0.1:3000/api/*
-// 所以前端请求 /article-review/api/xxx 即可
+// Vite proxies /api locally. The gateway strips the production base path.
 const apiClient = axios.create({
-  baseURL: import.meta.env.VITE_API_BASE_URL || '/article-review/api',
+  baseURL: import.meta.env.VITE_API_BASE_URL || (import.meta.env.DEV ? '/api' : `${import.meta.env.BASE_URL}api`),
   timeout: 10000,
   headers: {
     'Content-Type': 'application/json',

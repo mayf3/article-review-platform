@@ -7,7 +7,7 @@ const { Header, Content } = AntLayout;
 
 const menuItems = [
   { key: '/', icon: <AppstoreOutlined />, label: '文章看板' },
-  { key: '/reviews', icon: <ReadOutlined />, label: '审稿队列' },
+  { key: '/review-queue', icon: <ReadOutlined />, label: '审稿队列' },
 ];
 
 const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) => {
