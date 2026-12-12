@@ -178,11 +178,12 @@ describe("P2-10: PLATFORMS 枚举校验", () => {
     expect(isValidPlatform("github")).toBe(true);
     expect(isValidPlatform("wechat")).toBe(true);
     expect(isValidPlatform("feishu")).toBe(true);
+    expect(isValidPlatform("medium")).toBe(true);
   });
 
   it("未知平台名称应被拒绝", () => {
     expect(isValidPlatform("twitter")).toBe(false);
-    expect(isValidPlatform("medium")).toBe(false);
+    expect(isValidPlatform("synthetic-unknown-platform")).toBe(false);
     expect(isValidPlatform("")).toBe(false);
   });
 
