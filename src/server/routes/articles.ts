@@ -28,6 +28,7 @@ import {
   mapArticle
 } from "../types";
 import { isValidTransition } from "../services/status-transitions";
+import { handoffArticleToPublish } from "../services/publishBridge";
 
 export const articlesRouter = Router();
 
@@ -770,4 +771,40 @@ articlesRouter.delete("/:id/publish-logs/:logId", (req, res) => {
     return;
   }
   res.status(204).send();
+});
+
+/**
+ * POST /api/articles/:id/handoff-publish
+ * Packages article with UAE v1 envelope via shared workbench-bridge and sends to publish (18770).
+ */
+articlesRouter.post("/:id/handoff-publish", async (req, res) => {
+  const article = getArticleById(Number(req.params.id));
+  if (!article) {
+    res.status(404).json({ error: "文章不存在" });
+    return;
+  }
+  let markdown = typeof req.body?.markdown === "string" ? req.body.markdown : "";
+  if (!markdown.trim()) {
+    try {
+      markdown = readDraftMarkdown(article).content;
+    } catch {
+      markdown = "";
+    }
+  }
+  if (!markdown.trim()) {
+    res.status(422).json({ error: "文章正文为空，无法生成发布包" });
+    return;
+  }
+  try {
+    const result = await handoffArticleToPublish({
+      article,
+      markdown,
+      targetPlatforms: Array.isArray(req.body?.target_platforms) ? req.body.target_platforms : undefined,
+      workflowInstanceId: typeof req.body?.workflow_instance_id === "string" ? req.body.workflow_instance_id : undefined,
+      rootSourceId: typeof req.body?.root_source_id === "string" ? req.body.root_source_id : undefined,
+    });
+    res.status(result.ok ? 200 : 502).json(result);
+  } catch (err) {
+    res.status(502).json({ error: "投递到发布台(18770)失败", detail: String(err) });
+  }
 });
