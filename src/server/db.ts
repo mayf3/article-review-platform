@@ -148,6 +148,7 @@ export function initDb() {
   normalizeLegacyStatuses();
   addComplexityColumn();
   addContentTypeColumn();
+  addWorkflowAndThoughtColumns();
   addReviewedVersionIdColumn();
   seedDb();
 }
@@ -221,6 +222,16 @@ function addContentTypeColumn() {
   const cols = db.prepare("PRAGMA table_info(articles)").all() as Array<{ name: string }>;
   if (!cols.some((c) => c.name === "content_type")) {
     db.exec("ALTER TABLE articles ADD COLUMN content_type TEXT DEFAULT NULL");
+  }
+}
+
+function addWorkflowAndThoughtColumns() {
+  const cols = db.prepare("PRAGMA table_info(articles)").all() as Array<{ name: string }>;
+  const names = new Set(cols.map((c) => c.name));
+  for (const col of ["workflow_instance_id", "workflow_node_id", "workflow_status", "source_thought_date"]) {
+    if (!names.has(col)) {
+      db.exec(`ALTER TABLE articles ADD COLUMN ${col} TEXT DEFAULT NULL`);
+    }
   }
 }
 

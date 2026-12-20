@@ -86,6 +86,8 @@ articlesRouter.get("/", (req, res) => {
   const platform = String(req.query.platform ?? "");
   const complexity = String(req.query.complexity ?? "");
   const contentType = String(req.query.content_type ?? "");
+  const workflowInstanceId = String(req.query.workflow_instance_id ?? "").trim();
+  const sourceThoughtDate = String(req.query.source_thought_date ?? "").trim();
   const q = String(req.query.q ?? "").trim().toLowerCase();
 
   // 分页参数
@@ -109,6 +111,12 @@ articlesRouter.get("/", (req, res) => {
   }
   if (CONTENT_TYPES.includes(contentType as ContentType)) {
     articles = articles.filter((article) => article.content_type === contentType);
+  }
+  if (workflowInstanceId) {
+    articles = articles.filter((article) => article.workflow_instance_id === workflowInstanceId);
+  }
+  if (sourceThoughtDate) {
+    articles = articles.filter((article) => article.source_thought_date === sourceThoughtDate);
   }
   if (platform) {
     articles = articles.filter((article) => article.target_platforms.includes(platform));
@@ -177,11 +185,13 @@ articlesRouter.post("/", (req, res) => {
         INSERT INTO articles (
           title, slug, status, review_round, project_path, priority, complexity, content_type, source,
           target_platforms, platform_status, feishu_url, github_url, wechat_draft_url,
+          workflow_instance_id, workflow_node_id, workflow_status, source_thought_date,
           target_audience, core_claim, estimated_words
         )
         VALUES (
           @title, @slug, @status, @review_round, @project_path, @priority, @complexity, @content_type, @source,
           @target_platforms, @platform_status, @feishu_url, @github_url, @wechat_draft_url,
+          @workflow_instance_id, @workflow_node_id, @workflow_status, @source_thought_date,
           @target_audience, @core_claim, @estimated_words
         )
       `
@@ -201,6 +211,10 @@ articlesRouter.post("/", (req, res) => {
         feishu_url: req.body.feishu_url ?? null,
         github_url: req.body.github_url ?? null,
         wechat_draft_url: req.body.wechat_draft_url ?? null,
+        workflow_instance_id: req.body.workflow_instance_id ?? null,
+        workflow_node_id: req.body.workflow_node_id ?? null,
+        workflow_status: req.body.workflow_status ?? null,
+        source_thought_date: req.body.source_thought_date ?? null,
         target_audience: req.body.target_audience ?? null,
         core_claim: req.body.core_claim ?? null,
         estimated_words: req.body.estimated_words ? Number(req.body.estimated_words) : null
@@ -421,6 +435,10 @@ articlesRouter.put("/:id", (req, res) => {
     "feishu_url",
     "github_url",
     "wechat_draft_url",
+    "workflow_instance_id",
+    "workflow_node_id",
+    "workflow_status",
+    "source_thought_date",
     "target_audience",
     "core_claim"
   ];

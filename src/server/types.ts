@@ -32,6 +32,10 @@ export interface ArticleRow {
   feishu_url: string | null;
   github_url: string | null;
   wechat_draft_url: string | null;
+  workflow_instance_id?: string | null;
+  workflow_node_id?: string | null;
+  workflow_status?: string | null;
+  source_thought_date?: string | null;
   created_at: string;
   updated_at: string;
   published_at: string | null;
@@ -44,6 +48,10 @@ export interface Article
   extends Omit<ArticleRow, "target_platforms" | "platform_status"> {
   target_platforms: string[];
   platform_status: PlatformStatusMap;
+  workflow_instance_id: string | null;
+  workflow_node_id: string | null;
+  workflow_status: string | null;
+  source_thought_date: string | null;
 }
 
 /** 每个平台的发布状态 */
@@ -136,7 +144,11 @@ export function mapArticle(row: ArticleRow): Article {
   return {
     ...row,
     target_platforms: safeJsonParse<string[]>(row.target_platforms, []),
-    platform_status: safeJsonParse<PlatformStatusMap>(row.platform_status, {})
+    platform_status: safeJsonParse<PlatformStatusMap>(row.platform_status, {}),
+    workflow_instance_id: row.workflow_instance_id ?? null,
+    workflow_node_id: row.workflow_node_id ?? null,
+    workflow_status: row.workflow_status ?? null,
+    source_thought_date: row.source_thought_date ?? null
   };
 }
 
