@@ -36,6 +36,8 @@ export interface ArticleRow {
   workflow_node_id?: string | null;
   workflow_status?: string | null;
   source_thought_date?: string | null;
+  publish_release_id?: string | null;
+  publish_synced_at?: string | null;
   created_at: string;
   updated_at: string;
   published_at: string | null;
@@ -52,6 +54,8 @@ export interface Article
   workflow_node_id: string | null;
   workflow_status: string | null;
   source_thought_date: string | null;
+  publish_release_id: string | null;
+  publish_synced_at: string | null;
 }
 
 /** 每个平台的发布状态 */
@@ -120,6 +124,8 @@ export const PLATFORMS = [
   "github", "wechat", "feishu",
   "zhihu", "jianshu", "segmentfault", "juejin", "csdn", "oschina",
   "toutiao", "infoq", "51cto", "shaoshupai", "w2solo",
+  "cnblogs", "sohu", "baijiahao", "xiaohongshu", "bilibili",
+  "tencent_dev", "aliyun_dev",
   // 英文平台
   "devto", "medium", "linkedin", "hashnode", "hackernoon",
   "substack"
@@ -148,7 +154,9 @@ export function mapArticle(row: ArticleRow): Article {
     workflow_instance_id: row.workflow_instance_id ?? null,
     workflow_node_id: row.workflow_node_id ?? null,
     workflow_status: row.workflow_status ?? null,
-    source_thought_date: row.source_thought_date ?? null
+    source_thought_date: row.source_thought_date ?? null,
+    publish_release_id: row.publish_release_id ?? null,
+    publish_synced_at: row.publish_synced_at ?? null
   };
 }
 

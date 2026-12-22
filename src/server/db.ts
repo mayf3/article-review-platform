@@ -149,6 +149,7 @@ export function initDb() {
   addComplexityColumn();
   addContentTypeColumn();
   addWorkflowAndThoughtColumns();
+  addDistributionColumns();
   addReviewedVersionIdColumn();
   seedDb();
 }
@@ -229,6 +230,16 @@ function addWorkflowAndThoughtColumns() {
   const cols = db.prepare("PRAGMA table_info(articles)").all() as Array<{ name: string }>;
   const names = new Set(cols.map((c) => c.name));
   for (const col of ["workflow_instance_id", "workflow_node_id", "workflow_status", "source_thought_date"]) {
+    if (!names.has(col)) {
+      db.exec(`ALTER TABLE articles ADD COLUMN ${col} TEXT DEFAULT NULL`);
+    }
+  }
+}
+
+function addDistributionColumns() {
+  const cols = db.prepare("PRAGMA table_info(articles)").all() as Array<{ name: string }>;
+  const names = new Set(cols.map((c) => c.name));
+  for (const col of ["publish_release_id", "publish_synced_at"]) {
     if (!names.has(col)) {
       db.exec(`ALTER TABLE articles ADD COLUMN ${col} TEXT DEFAULT NULL`);
     }

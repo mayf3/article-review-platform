@@ -9,7 +9,9 @@ import type {
   DraftContent,
   ArticleContent,
   ArticleStatus,
+  HandoffPublishResult,
   Priority,
+  SyncPublishResult,
 } from '../types';
 
 // ===== Articles =====
@@ -107,11 +109,28 @@ export function useDeleteArticle() {
   });
 }
 
-export function usePublishArticle(id: number) {
+export function useHandoffPublish(id: number) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (targetPlatforms?: string[]) => {
+      const { data } = await apiClient.post<HandoffPublishResult>(
+        `/articles/${id}/handoff-publish`,
+        targetPlatforms ? { target_platforms: targetPlatforms } : {},
+      );
+      return data;
+    },
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['article', id] });
+      qc.invalidateQueries({ queryKey: ['articles'] });
+    },
+  });
+}
+
+export function useSyncPublish(id: number) {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: async () => {
-      const { data } = await apiClient.post(`/articles/${id}/publish`);
+      const { data } = await apiClient.post<SyncPublishResult>(`/articles/${id}/sync-publish`);
       return data;
     },
     onSuccess: () => {

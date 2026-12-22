@@ -6,10 +6,12 @@ import {
   ContentType,
   DiffLine,
   DraftResponse,
+  HandoffPublishResponse,
   Priority,
   Review,
   ReviewResponseAction,
   SettingsResponse,
+  SyncPublishResponse,
   VersionResponse
 } from "./types";
 
@@ -137,9 +139,13 @@ export const api = {
       method: "POST",
       body: JSON.stringify({ responses })
     }),
-  publishArticle: (id: number) =>
-    request<{ article: Article; publishStatus: Record<string, string> }>(
-      `/api/articles/${id}/publish`,
-      { method: "POST" }
-    )
+  handoffPublish: (id: number, targetPlatforms?: string[]) =>
+    request<HandoffPublishResponse>(`/api/articles/${id}/handoff-publish`, {
+      method: "POST",
+      body: JSON.stringify(targetPlatforms ? { target_platforms: targetPlatforms } : {})
+    }),
+  syncPublish: (id: number) =>
+    request<SyncPublishResponse>(`/api/articles/${id}/sync-publish`, {
+      method: "POST"
+    })
 };

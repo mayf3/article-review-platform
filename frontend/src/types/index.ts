@@ -17,12 +17,40 @@ export interface Article {
   feishu_url: string | null;
   github_url: string | null;
   wechat_draft_url: string | null;
+  publish_release_id?: string | null;
+  publish_synced_at?: string | null;
   created_at: string;
   updated_at: string;
   published_at: string | null;
   target_audience: string | null;
   core_claim: string | null;
   estimated_words: number | null;
+}
+
+export interface HandoffPublishResult {
+  ok: boolean;
+  status: number;
+  releaseId: string | null;
+  releaseUrl: string | null;
+  targetPlatforms: string[];
+  article: Article | null;
+}
+
+export interface SyncPublishResult {
+  ok: boolean;
+  releaseId: string;
+  releaseUrl: string;
+  article: Article | null;
+  summary: {
+    platformStatus: Record<string, string>;
+    wechatDraftUrl: string | null;
+    nextArticleStatus: ArticleStatus;
+    verifiedPublishedCount: number;
+    inProgressCount: number;
+    failedCount: number;
+    totalTasks: number;
+    allVerifiedPublished: boolean;
+  };
 }
 
 export interface Comment {

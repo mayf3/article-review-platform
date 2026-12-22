@@ -28,7 +28,12 @@ import {
   mapArticle
 } from "../types";
 import { isValidTransition } from "../services/status-transitions";
-import { handoffArticleToPublish } from "../services/publishBridge";
+import {
+  deriveArticleSyncState,
+  fetchPublishReleaseStatus,
+  getPublishReleaseUrl,
+  handoffArticleToPublish
+} from "../services/publishBridge";
 
 export const articlesRouter = Router();
 
@@ -549,7 +554,7 @@ articlesRouter.get("/:id/content", (req, res) => {
 
 /**
  * POST /api/articles/:id/publish
- * Marks the article as published and simulates per-platform publish completion for MVP.
+ * Retired MVP simulated publish endpoint. Real publishing is handled by the distribution hub (18770).
  */
 articlesRouter.post("/:id/publish", (req, res) => {
   const article = getArticleById(Number(req.params.id));
@@ -558,32 +563,19 @@ articlesRouter.post("/:id/publish", (req, res) => {
     return;
   }
 
-  const targets = article.target_platforms.length ? article.target_platforms : ["github"];
-  const platformStatus = Object.fromEntries(targets.map((platform) => [platform, "published"]));
-
-  db.prepare(
-    `
-    UPDATE articles
-    SET status = 'published',
-        platform_status = @platform_status,
-        published_at = CURRENT_TIMESTAMP,
-        updated_at = CURRENT_TIMESTAMP
-    WHERE id = @id
-  `
-  ).run({
-    id: article.id,
-    platform_status: JSON.stringify(platformStatus)
-  });
-
-  res.json({
-    article: getArticleById(article.id),
-    publishStatus: platformStatus
+  res.status(410).json({
+    error: "旧版模拟发布接口已下线，请改用「送去发布」(POST /api/articles/:id/handoff-publish) 交由统一分发台真实发布并回读状态。",
+    code: "SIMULATED_PUBLISH_RETIRED",
+    handoffEndpoint: `/api/articles/${article.id}/handoff-publish`,
+    syncEndpoint: `/api/articles/${article.id}/sync-publish`,
+    releaseId: article.publish_release_id,
+    releaseUrl: article.publish_release_id ? getPublishReleaseUrl(article.publish_release_id) : null
   });
 });
 
 /**
  * POST /api/articles/:id/publish/:platform
- * 逐平台发布：将单个平台标记为 publishing → published
+ * Retired MVP simulated per-platform publish endpoint.
  */
 articlesRouter.post("/:id/publish/:platform", (req, res) => {
   const article = getArticleById(Number(req.params.id));
@@ -592,51 +584,14 @@ articlesRouter.post("/:id/publish/:platform", (req, res) => {
     return;
   }
 
-  const platform = String(req.params.platform);
-  if (!article.target_platforms.includes(platform)) {
-    res.status(400).json({ error: `平台 ${platform} 不在该文章的目标平台列表中` });
-    return;
-  }
-
-  const currentStatus = article.platform_status[platform] ?? "pending";
-  if (currentStatus === "published") {
-    res.status(400).json({ error: `平台 ${platform} 已发布` });
-    return;
-  }
-
-  // 更新单个平台状态为 published
-  const newPlatformStatus = { ...article.platform_status, [platform]: "published" };
-
-  // 检查是否所有平台都已 published
-  const allPublished = article.target_platforms.every(
-    (p) => newPlatformStatus[p] === "published"
-  );
-
-  // 如果有任一平台正在发布，状态为 publishing；全部完成则为 published
-  const anyPublishing = article.target_platforms.some(
-    (p) => newPlatformStatus[p] === "publishing" || newPlatformStatus[p] === "published"
-  );
-  const newArticleStatus = allPublished ? "published" : anyPublishing ? "publishing" : article.status;
-
-  db.prepare(
-    `
-    UPDATE articles
-    SET status = @status,
-        platform_status = @platform_status,
-        published_at = COALESCE(published_at, CURRENT_TIMESTAMP),
-        updated_at = CURRENT_TIMESTAMP
-    WHERE id = @id
-  `
-  ).run({
-    id: article.id,
-    status: newArticleStatus,
-    platform_status: JSON.stringify(newPlatformStatus)
-  });
-
-  res.json({
-    article: getArticleById(article.id),
-    platform,
-    platformStatus: newPlatformStatus[platform]
+  res.status(410).json({
+    error: "旧版单平台模拟发布接口已下线，请通过统一分发台审批并真实发布。",
+    code: "SIMULATED_PUBLISH_RETIRED",
+    platform: String(req.params.platform),
+    handoffEndpoint: `/api/articles/${article.id}/handoff-publish`,
+    syncEndpoint: `/api/articles/${article.id}/sync-publish`,
+    releaseId: article.publish_release_id,
+    releaseUrl: article.publish_release_id ? getPublishReleaseUrl(article.publish_release_id) : null
   });
 });
 
@@ -654,7 +609,10 @@ articlesRouter.get("/:id/publish-status", (req, res) => {
     articleId: article.id,
     status: article.status,
     platformStatus: article.platform_status,
-    publishedAt: article.published_at
+    publishedAt: article.published_at,
+    releaseId: article.publish_release_id,
+    releaseUrl: article.publish_release_id ? getPublishReleaseUrl(article.publish_release_id) : null,
+    syncedAt: article.publish_synced_at
   });
 });
 
@@ -775,7 +733,8 @@ articlesRouter.delete("/:id/publish-logs/:logId", (req, res) => {
 
 /**
  * POST /api/articles/:id/handoff-publish
- * Packages article with UAE v1 envelope via shared workbench-bridge and sends to publish (18770).
+ * Packages article with UAE v1 envelope and hands off to the unified distribution hub (18770).
+ * Persists publish_release_id and transitions approved -> publishing without faking published.
  */
 articlesRouter.post("/:id/handoff-publish", async (req, res) => {
   const article = getArticleById(Number(req.params.id));
@@ -803,8 +762,174 @@ articlesRouter.post("/:id/handoff-publish", async (req, res) => {
       workflowInstanceId: typeof req.body?.workflow_instance_id === "string" ? req.body.workflow_instance_id : undefined,
       rootSourceId: typeof req.body?.root_source_id === "string" ? req.body.root_source_id : undefined,
     });
-    res.status(result.ok ? 200 : 502).json(result);
+
+    if (result.ok && result.releaseId) {
+      const nextStatus = article.status === "approved" ? "publishing" : article.status;
+      db.prepare(`
+        UPDATE articles
+        SET status = @status,
+            publish_release_id = @publish_release_id,
+            publish_synced_at = CURRENT_TIMESTAMP,
+            updated_at = CURRENT_TIMESTAMP
+        WHERE id = @id
+      `).run({
+        id: article.id,
+        status: nextStatus,
+        publish_release_id: result.releaseId
+      });
+
+      db.prepare(`
+        INSERT INTO publish_logs (article_id, platform, stage, status, message, details)
+        VALUES (@article_id, @platform, @stage, @status, @message, @details)
+      `).run({
+        article_id: article.id,
+        platform: "publish-hub",
+        stage: "handoff",
+        status: "queued",
+        message: `已生成分发包 ${result.releaseId}，等待在统一分发台审批发布`,
+        details: JSON.stringify({
+          release_id: result.releaseId,
+          release_url: result.releaseUrl,
+          target_platforms: result.targetPlatforms,
+          qa_status: result.qaStatus
+        })
+      });
+    }
+
+    const updatedArticle = getArticleById(article.id);
+    res.status(result.ok ? 200 : 502).json({
+      ...result,
+      article: updatedArticle
+    });
   } catch (err) {
-    res.status(502).json({ error: "投递到发布台(18770)失败", detail: String(err) });
+    res.status(502).json({ error: "投递到统一分发台(18770)失败，请确认分发台已启动", detail: String(err) });
+  }
+});
+
+/**
+ * GET /api/articles/:id/distribution-status
+ * Reads live release/task status from the unified distribution hub (18770) without mutating local state.
+ */
+articlesRouter.get("/:id/distribution-status", async (req, res) => {
+  const article = getArticleById(Number(req.params.id));
+  if (!article) {
+    res.status(404).json({ error: "文章不存在" });
+    return;
+  }
+  if (!article.publish_release_id) {
+    res.json({
+      linked: false,
+      releaseId: null,
+      releaseUrl: null,
+      syncedAt: article.publish_synced_at,
+      tasks: [],
+      summary: null
+    });
+    return;
+  }
+  try {
+    const remote = await fetchPublishReleaseStatus(article.publish_release_id);
+    const derived = remote.ok ? deriveArticleSyncState(article, remote.tasks) : null;
+    res.status(remote.ok ? 200 : 502).json({
+      linked: true,
+      releaseId: article.publish_release_id,
+      releaseUrl: getPublishReleaseUrl(article.publish_release_id),
+      syncedAt: article.publish_synced_at,
+      tasks: remote.tasks,
+      summary: derived,
+      error: remote.error
+    });
+  } catch (err) {
+    res.status(502).json({
+      linked: true,
+      releaseId: article.publish_release_id,
+      releaseUrl: getPublishReleaseUrl(article.publish_release_id),
+      syncedAt: article.publish_synced_at,
+      error: "无法连接统一分发台(18770)",
+      detail: String(err)
+    });
+  }
+});
+
+/**
+ * POST /api/articles/:id/sync-publish
+ * Pulls verified platform task statuses from the unified distribution hub (18770) and updates the article.
+ * Only transitions article.status to 'published' when readback_verified (verified_at) is confirmed.
+ */
+articlesRouter.post("/:id/sync-publish", async (req, res) => {
+  const article = getArticleById(Number(req.params.id));
+  if (!article) {
+    res.status(404).json({ error: "文章不存在" });
+    return;
+  }
+  if (!article.publish_release_id) {
+    res.status(400).json({ error: "该文章尚未送往统一分发台，请先点击「送去发布」" });
+    return;
+  }
+
+  try {
+    const remote = await fetchPublishReleaseStatus(article.publish_release_id);
+    if (!remote.ok) {
+      res.status(502).json({ error: remote.error || "从统一分发台同步状态失败" });
+      return;
+    }
+
+    const derived = deriveArticleSyncState(article, remote.tasks);
+    const shouldStampPublishedAt = derived.allVerifiedPublished && !article.published_at;
+
+    db.prepare(`
+      UPDATE articles
+      SET status = @status,
+          platform_status = @platform_status,
+          wechat_draft_url = @wechat_draft_url,
+          published_at = CASE WHEN @stamp_published_at = 1 THEN CURRENT_TIMESTAMP ELSE published_at END,
+          publish_synced_at = CURRENT_TIMESTAMP,
+          updated_at = CURRENT_TIMESTAMP
+      WHERE id = @id
+    `).run({
+      id: article.id,
+      status: derived.nextArticleStatus,
+      platform_status: JSON.stringify(derived.platformStatus),
+      wechat_draft_url: derived.wechatDraftUrl,
+      stamp_published_at: shouldStampPublishedAt ? 1 : 0
+    });
+
+    db.prepare(`
+      INSERT INTO publish_logs (article_id, platform, stage, status, message, details)
+      VALUES (@article_id, @platform, @stage, @status, @message, @details)
+    `).run({
+      article_id: article.id,
+      platform: "publish-hub",
+      stage: "sync",
+      status: derived.allVerifiedPublished
+        ? "published"
+        : derived.failedCount > 0
+          ? "failed"
+          : derived.inProgressCount > 0
+            ? "publishing"
+            : "pending",
+      message:
+        derived.totalTasks === 0
+          ? "分发台尚无发布任务（可能仍在等待审批）"
+          : `已同步分发台状态：已回读确认 ${derived.verifiedPublishedCount} / 进行中 ${derived.inProgressCount} / 异常 ${derived.failedCount}`,
+      details: JSON.stringify({
+        release_id: article.publish_release_id,
+        total_tasks: derived.totalTasks,
+        verified_published: derived.verifiedPublishedCount,
+        in_progress: derived.inProgressCount,
+        failed: derived.failedCount
+      })
+    });
+
+    res.json({
+      ok: true,
+      releaseId: article.publish_release_id,
+      releaseUrl: getPublishReleaseUrl(article.publish_release_id),
+      article: getArticleById(article.id),
+      summary: derived,
+      tasks: remote.tasks
+    });
+  } catch (err) {
+    res.status(502).json({ error: "同步统一分发台状态失败，请确认分发台(18770)已启动", detail: String(err) });
   }
 });
