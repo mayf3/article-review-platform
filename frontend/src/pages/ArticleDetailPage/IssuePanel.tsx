@@ -108,6 +108,11 @@ const IssuePanel: React.FC<IssuePanelProps> = ({ articleId }) => {
               <span style={{ marginLeft: 8, fontSize: 12, color: '#999' }}>
                 审稿人：{review.reviewer || '未知'}
               </span>
+              {review.reviewed_version_id != null && (
+                <Tag color="geekblue" style={{ marginLeft: 8 }}>
+                  针对版本 #{review.reviewed_version_id}
+                </Tag>
+              )}
             </div>
             <div style={{ display: 'flex', gap: 8 }}>
               {review.score != null && (

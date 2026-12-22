@@ -1,5 +1,6 @@
 export type ArticleStatus = "draft" | "in_review" | "approved" | "publishing" | "published";
 export type Priority = "low" | "medium" | "high";
+export type ContentType = "article" | "podcast";
 
 export interface Article {
   id: number;
@@ -9,18 +10,47 @@ export interface Article {
   review_round: number;
   project_path: string | null;
   priority: Priority;
+  content_type: ContentType | null;
   source: string;
   target_platforms: string[];
   platform_status: Record<string, string>;
   feishu_url: string | null;
   github_url: string | null;
   wechat_draft_url: string | null;
+  publish_release_id?: string | null;
+  publish_synced_at?: string | null;
   created_at: string;
   updated_at: string;
   published_at: string | null;
   target_audience: string | null;
   core_claim: string | null;
   estimated_words: number | null;
+}
+
+export interface HandoffPublishResponse {
+  ok: boolean;
+  status: number;
+  releaseId: string | null;
+  releaseUrl: string | null;
+  targetPlatforms: string[];
+  article: Article | null;
+}
+
+export interface SyncPublishResponse {
+  ok: boolean;
+  releaseId: string;
+  releaseUrl: string;
+  article: Article | null;
+  summary: {
+    platformStatus: Record<string, string>;
+    wechatDraftUrl: string | null;
+    nextArticleStatus: ArticleStatus;
+    verifiedPublishedCount: number;
+    inProgressCount: number;
+    failedCount: number;
+    totalTasks: number;
+    allVerifiedPublished: boolean;
+  };
 }
 
 export interface MarkdownParagraph {
@@ -129,6 +159,16 @@ export const PRIORITY_LABELS: Record<Priority, string> = {
   high: "高",
   medium: "中",
   low: "低"
+};
+
+export const CONTENT_TYPE_LABELS: Record<ContentType, string> = {
+  article: "文章",
+  podcast: "播客"
+};
+
+export const CONTENT_TYPE_BADGE: Record<ContentType, string> = {
+  article: "bg-blue-50 text-blue-800 border-blue-200",
+  podcast: "bg-violet-50 text-violet-800 border-violet-200"
 };
 
 /**

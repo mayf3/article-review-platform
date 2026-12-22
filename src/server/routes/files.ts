@@ -44,22 +44,26 @@ filesRouter.get("/:id/archives", (req, res) => {
 });
 
 /**
- * GET /api/articles/:id/versions/:version
- * Reads one Markdown version. Use "draft" for the current draft or an archive file name such as draft_v1.md.
+ * GET /api/articles/:id/archives/:fileName
+ * 读取一个 archive 文件的内容（按文件名，如 draft_v1.md）。
+ *
+ * 这是旧的"按文件名读 archive"能力的兼容入口，已从 /:id/versions/:version 迁移至此，
+ * 以便把 GET /:id/versions/:versionId 收敛为由版本服务处理的正式版本读取入口。
+ * 读取正式版本（含版本记录与关系）请使用 GET /:id/versions/:versionId。
  */
-filesRouter.get("/:id/versions/:version", (req, res) => {
+filesRouter.get("/:id/archives/:fileName", (req, res) => {
   const article = getArticleById(Number(req.params.id));
   if (!article) {
     res.status(404).json({ error: "文章不存在" });
     return;
   }
 
-  const version = String(req.params.version ?? "draft");
+  const fileName = String(req.params.fileName ?? "draft");
   try {
     res.json({
       articleId: article.id,
-      version,
-      markdown: readVersionMarkdown(article, version)
+      fileName,
+      markdown: readVersionMarkdown(article, fileName)
     });
   } catch (error) {
     const message = error instanceof Error ? error.message : "读取版本失败";

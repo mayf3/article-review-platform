@@ -4,6 +4,8 @@ import {
   ARTICLE_STATUSES,
   Article,
   ArticleStatus,
+  CONTENT_TYPE_LABELS,
+  ContentType,
   PRIORITY_LABELS,
   Priority,
   STATUS_LABELS
@@ -18,6 +20,7 @@ interface ArticleFormProps {
 }
 
 const priorities: Priority[] = ["high", "medium", "low"];
+const contentTypeOptions: ContentType[] = ["article", "podcast"];
 
 function platformsToText(platforms: string[]) {
   return platforms.join(", ");
@@ -37,6 +40,7 @@ export function ArticleForm({ article, mode, busy = false, onSubmit }: ArticleFo
       slug: article?.slug ?? "",
       status: article?.status ?? "draft",
       priority: article?.priority ?? "medium",
+      content_type: article?.content_type ?? "article",
       target_platforms: platformsToText(article?.target_platforms ?? ["github"]),
       target_audience: article?.target_audience ?? "",
       core_claim: article?.core_claim ?? "",
@@ -58,6 +62,7 @@ export function ArticleForm({ article, mode, busy = false, onSubmit }: ArticleFo
       slug: values.slug.trim(),
       status: values.status as ArticleStatus,
       priority: values.priority as Priority,
+      content_type: values.content_type as ContentType,
       target_platforms: normalizePlatforms(values.target_platforms),
       target_audience: values.target_audience.trim() || null,
       core_claim: values.core_claim.trim() || null,
@@ -70,6 +75,7 @@ export function ArticleForm({ article, mode, busy = false, onSubmit }: ArticleFo
         slug: "",
         status: "draft",
         priority: "medium",
+        content_type: "article",
         target_platforms: "github",
         target_audience: "",
         core_claim: "",
@@ -105,7 +111,7 @@ export function ArticleForm({ article, mode, busy = false, onSubmit }: ArticleFo
         </label>
       </div>
 
-      <div className="grid gap-3 md:grid-cols-3">
+      <div className="grid gap-3 md:grid-cols-4">
         <label className="grid gap-1.5 text-sm font-medium text-slate-700">
           状态
           <select
@@ -130,6 +136,20 @@ export function ArticleForm({ article, mode, busy = false, onSubmit }: ArticleFo
             {priorities.map((priority) => (
               <option key={priority} value={priority}>
                 {PRIORITY_LABELS[priority]}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="grid gap-1.5 text-sm font-medium text-slate-700">
+          内容类型
+          <select
+            className="h-10 rounded-md border border-slate-200 bg-white px-3 text-sm text-ink outline-none focus:border-accent"
+            value={values.content_type}
+            onChange={(event) => update("content_type", event.target.value)}
+          >
+            {contentTypeOptions.map((ct) => (
+              <option key={ct} value={ct}>
+                {CONTENT_TYPE_LABELS[ct]}
               </option>
             ))}
           </select>

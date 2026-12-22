@@ -7,6 +7,7 @@ export interface SecurityConfig {
   password: string;
   user: string;
   allowedOrigins: ReadonlySet<string>;
+  allowUnauthenticatedLoopback: boolean;
 }
 
 export function isLoopbackHost(host: string): boolean {
@@ -18,8 +19,12 @@ export function resolveSecurityConfig(env: NodeJS.ProcessEnv): SecurityConfig {
   const token = (env.ARTICLE_REVIEW_API_TOKEN || "").trim();
   const password = (env.ARTICLE_REVIEW_API_PASSWORD || "").trim();
   const user = (env.ARTICLE_REVIEW_API_USER || "owner").trim();
+  const allowUnauthenticatedLoopback = env.ARTICLE_REVIEW_ALLOW_UNAUTHENTICATED_LOOPBACK === "1";
+  if (allowUnauthenticatedLoopback && !isLoopbackHost(host)) {
+    throw new Error("Refusing to allow unauthenticated access on non-loopback host");
+  }
   // Even a loopback listener can be exposed through a reverse proxy.
-  if (!token && !password) {
+  if (!allowUnauthenticatedLoopback && !token && !password) {
     throw new Error("Refusing to start API without ARTICLE_REVIEW_API_TOKEN or ARTICLE_REVIEW_API_PASSWORD");
   }
   if ((token && token.length < 32) || (password && password.length < 24) || !user) {
@@ -35,7 +40,7 @@ export function resolveSecurityConfig(env: NodeJS.ProcessEnv): SecurityConfig {
     }
     allowedOrigins.add(candidate);
   }
-  return { host, token, password, user, allowedOrigins };
+  return { host, token, password, user, allowedOrigins, allowUnauthenticatedLoopback };
 }
 
 export function apiSecurity(config: SecurityConfig): RequestHandler {
@@ -53,6 +58,10 @@ export function apiSecurity(config: SecurityConfig): RequestHandler {
     }
     if (req.method === "OPTIONS") {
       res.sendStatus(204);
+      return;
+    }
+    if (config.allowUnauthenticatedLoopback && isLoopbackHost(config.host)) {
+      next();
       return;
     }
     const incoming = req.get("Authorization") || "";

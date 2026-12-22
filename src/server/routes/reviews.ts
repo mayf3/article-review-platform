@@ -1,8 +1,39 @@
 import { Router } from "express";
 import { db, getArticleById, getArticleRows, getReviewById } from "../db";
 import { ArticleRow, ReviewIssue, ReviewRow, mapArticle, mapReview } from "../types";
+import { getVersionRow } from "../services/versions";
 
 export const reviewsRouter = Router();
+
+/**
+ * Review 与版本的关联。
+ * reviewed_version_id 指向 content_versions.id，表示这份审稿审查的是哪个具体版本。
+ * 旧审稿该字段为 null，继续兼容，不强制迁移。
+ */
+interface ReviewRowWithVersion extends ReviewRow {
+  reviewed_version_id?: number | null;
+}
+
+/** 在 mapReview 结果上补回 reviewed_version_id（types.ts 的 Review 不含此列，保持兼容）。 */
+function mapReviewWithVersion(row: ReviewRowWithVersion) {
+  return { ...mapReview(row), reviewed_version_id: row.reviewed_version_id ?? null };
+}
+
+/** 校验 reviewed_version_id 属于该文章且存在。返回 422 错误信息或 null。 */
+function validateReviewedVersion(
+  articleId: number,
+  reviewedVersionId: number | null | undefined
+): string | null {
+  if (reviewedVersionId == null) return null;
+  const version = getVersionRow(Number(reviewedVersionId));
+  if (!version) {
+    return `版本 ${reviewedVersionId} 不存在`;
+  }
+  if (version.article_id !== articleId) {
+    return `版本 ${reviewedVersionId} 不属于文章 ${articleId}`;
+  }
+  return null;
+}
 
 const verdicts = ["ready", "minor-fix", "major-fix"];
 
@@ -62,14 +93,38 @@ reviewsRouter.get("/", (req, res) => {
         ? "SELECT * FROM reviews WHERE article_id = ? ORDER BY created_at DESC, id DESC"
         : "SELECT * FROM reviews ORDER BY created_at DESC, id DESC"
     )
-    .all(articleId ?? undefined) as ReviewRow[];
+    .all(articleId ?? undefined) as ReviewRowWithVersion[];
 
   const reviews = rows.map((row) => ({
-    ...mapReview(row),
+    ...mapReviewWithVersion(row),
     article: getArticleById(row.article_id)
   }));
 
   res.json({ reviews });
+});
+
+/**
+ * GET /api/reviews/by-version/:versionId
+ * 查询针对某个具体内容版本的全部审稿。
+ * 必须注册在 GET /:id 之前，避免被通配参数吞掉。
+ */
+reviewsRouter.get("/by-version/:versionId", (req, res) => {
+  const versionId = Number(req.params.versionId);
+  const version = getVersionRow(versionId);
+  if (!version) {
+    res.status(404).json({ error: "版本不存在" });
+    return;
+  }
+  const rows = db
+    .prepare(
+      "SELECT * FROM reviews WHERE reviewed_version_id = ? ORDER BY created_at DESC, id DESC"
+    )
+    .all(versionId) as ReviewRowWithVersion[];
+  const reviews = rows.map((row) => ({
+    ...mapReviewWithVersion(row),
+    article: getArticleById(row.article_id)
+  }));
+  res.json({ versionId, reviews });
 });
 
 reviewsRouter.post("/", (req, res) => {
@@ -80,13 +135,23 @@ reviewsRouter.post("/", (req, res) => {
     return;
   }
 
+  const reviewedVersionId =
+    req.body.reviewed_version_id == null ? null : Number(req.body.reviewed_version_id);
+
+  // 新审稿若绑定版本，该版本必须已存在且属于本文章
+  const versionError = validateReviewedVersion(articleId, reviewedVersionId);
+  if (versionError) {
+    res.status(422).json({ error: versionError });
+    return;
+  }
+
   const round = Number(req.body.round ?? Math.max(article.review_round + 1, 1));
   const source = String(req.body.source ?? req.body.reviewer ?? "style-analyst");
   const result = db
     .prepare(
       `
-      INSERT INTO reviews (article_id, round, score, verdict, issues, style_violations, reviewer, source)
-      VALUES (@article_id, @round, @score, @verdict, @issues, @style_violations, @reviewer, @source)
+      INSERT INTO reviews (article_id, round, score, verdict, issues, style_violations, reviewer, source, reviewed_version_id)
+      VALUES (@article_id, @round, @score, @verdict, @issues, @style_violations, @reviewer, @source, @reviewed_version_id)
     `
     )
     .run({
@@ -97,15 +162,19 @@ reviewsRouter.post("/", (req, res) => {
       issues: JSON.stringify(normalizeIssues(req.body.issues)),
       style_violations: JSON.stringify(req.body.style_violations ?? []),
       reviewer: String(req.body.reviewer ?? "style-analyst"),
-      source
+      source,
+      reviewed_version_id: reviewedVersionId
     });
 
   db.prepare(
     "UPDATE articles SET status = 'in_review', review_round = @round, updated_at = CURRENT_TIMESTAMP WHERE id = @article_id"
   ).run({ article_id: articleId, round });
 
+  const review = db
+    .prepare("SELECT * FROM reviews WHERE id = ?")
+    .get(Number(result.lastInsertRowid)) as ReviewRowWithVersion;
   res.status(201).json({
-    review: getReviewById(Number(result.lastInsertRowid)),
+    review: mapReviewWithVersion(review),
     article: getArticleById(articleId)
   });
 });
@@ -162,13 +231,18 @@ reviewsRouter.post("/:id/submit", (req, res) => {
 });
 
 reviewsRouter.get("/:id", (req, res) => {
-  const review = getReviewById(Number(req.params.id));
+  const reviewId = Number(req.params.id);
+  const review = getReviewById(reviewId);
   if (!review) {
     res.status(404).json({ error: "审稿任务不存在" });
     return;
   }
+  // 补回 reviewed_version_id（getReviewById 经 mapReview，未含新列）
+  const row = db
+    .prepare("SELECT reviewed_version_id FROM reviews WHERE id = ?")
+    .get(reviewId) as { reviewed_version_id: number | null } | undefined;
   res.json({
-    review,
+    review: { ...review, reviewed_version_id: row?.reviewed_version_id ?? null },
     article: getArticleById(review.article_id)
   });
 });

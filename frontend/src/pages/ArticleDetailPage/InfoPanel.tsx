@@ -1,7 +1,12 @@
 import React from 'react';
 import { Descriptions, Tag, Button, Space, Spin, Select, message } from 'antd';
-import { LinkOutlined } from '@ant-design/icons';
-import { useArticle, useUpdateArticle } from '../../api/queries';
+import { LinkOutlined, SendOutlined, SyncOutlined, ExportOutlined } from '@ant-design/icons';
+import {
+  useArticle,
+  useUpdateArticle,
+  useHandoffPublish,
+  useSyncPublish,
+} from '../../api/queries';
 import type { Complexity } from '../../types';
 import {
   STATUS_LABELS,
@@ -17,9 +22,13 @@ interface InfoPanelProps {
   articleId: number;
 }
 
+const PUBLISH_HUB_ORIGIN = `http://${'127.0.0.1'}:18770`;
+
 const InfoPanel: React.FC<InfoPanelProps> = ({ articleId }) => {
   const { data: article, isLoading } = useArticle(articleId);
   const updateMutation = useUpdateArticle();
+  const handoffMutation = useHandoffPublish(articleId);
+  const syncMutation = useSyncPublish(articleId);
 
   const handleComplexityChange = (value: Complexity) => {
     updateMutation.mutate(
@@ -31,14 +40,52 @@ const InfoPanel: React.FC<InfoPanelProps> = ({ articleId }) => {
     );
   };
 
+  const handleHandoff = () => {
+    handoffMutation.mutate(undefined, {
+      onSuccess: (res) => {
+        if (res.releaseId) {
+          message.success(`已送往统一分发台（${res.releaseId}），请前往确认发布`);
+          if (res.releaseUrl) {
+            window.open(res.releaseUrl, '_blank', 'noopener,noreferrer');
+          }
+        } else {
+          message.warning('已投递到分发台，但未返回发布包编号');
+        }
+      },
+      onError: (err) => message.error(err.message || '送去发布失败，请确认分发台已启动'),
+    });
+  };
+
+  const handleSync = () => {
+    syncMutation.mutate(undefined, {
+      onSuccess: (res) => {
+        const s = res.summary;
+        if (s.totalTasks === 0) {
+          message.info('分发台尚无发布任务（可能仍在等待审批）');
+        } else if (s.allVerifiedPublished) {
+          message.success(`已确认发布完成（${s.verifiedPublishedCount} 个平台已回读）`);
+        } else {
+          message.info(
+            `已同步：已确认 ${s.verifiedPublishedCount} / 进行中 ${s.inProgressCount} / 异常 ${s.failedCount}`,
+          );
+        }
+      },
+      onError: (err) => message.error(err.message || '同步发布状态失败'),
+    });
+  };
+
   if (isLoading) {
     return <div style={{ textAlign: 'center', padding: 40 }}><Spin /></div>;
   }
 
   if (!article) return null;
 
-  const formatDate = (date: string | null) =>
+  const formatDate = (date: string | null | undefined) =>
     date ? new Date(date).toLocaleString('zh-CN') : '-';
+
+  const releaseUrl = article.publish_release_id
+    ? `${PUBLISH_HUB_ORIGIN}/?release=${encodeURIComponent(article.publish_release_id)}`
+    : null;
 
   const links = [
     { key: 'feishu', label: '飞书文档', url: article.feishu_url },
@@ -46,8 +93,74 @@ const InfoPanel: React.FC<InfoPanelProps> = ({ articleId }) => {
     { key: 'wechat', label: '微信草稿', url: article.wechat_draft_url },
   ].filter((l) => l.url);
 
+  const platformStatusEntries = Object.entries(article.platform_status || {});
+  const platformStatusLabel: Record<string, { text: string; color: string }> = {
+    published: { text: '已发布', color: 'green' },
+    publishing: { text: '发布中', color: 'gold' },
+    failed: { text: '异常', color: 'red' },
+    pending: { text: '待发布', color: 'default' },
+  };
+
   return (
     <div style={{ padding: '16px 0' }}>
+      <div
+        style={{
+          marginBottom: 16,
+          padding: 12,
+          borderRadius: 8,
+          border: '1px solid #d9e8e6',
+          background: '#f7fbfa',
+        }}
+      >
+        <div style={{ fontWeight: 600, marginBottom: 8, fontSize: 14 }}>统一分发</div>
+        <Space wrap size={8}>
+          <Button
+            type="primary"
+            icon={<SendOutlined />}
+            loading={handoffMutation.isPending}
+            onClick={handleHandoff}
+          >
+            {article.publish_release_id ? '重新打包送去发布' : '送去发布'}
+          </Button>
+          {releaseUrl && (
+            <>
+              <Button
+                icon={<ExportOutlined />}
+                href={releaseUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                去分发台审批
+              </Button>
+              <Button
+                icon={<SyncOutlined />}
+                loading={syncMutation.isPending}
+                onClick={handleSync}
+              >
+                同步发布状态
+              </Button>
+            </>
+          )}
+        </Space>
+        <div style={{ marginTop: 8, fontSize: 12, color: '#666' }}>
+          {article.publish_release_id
+            ? `发布包：${article.publish_release_id} · 上次同步：${formatDate(article.publish_synced_at)}`
+            : '审稿通过后点击「送去发布」，系统会打包送到统一分发台，由你确认后再真实发往各平台。'}
+        </div>
+        {platformStatusEntries.length > 0 && (
+          <div style={{ marginTop: 8, display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+            {platformStatusEntries.map(([platform, st]) => {
+              const meta = platformStatusLabel[st] || { text: st, color: 'default' };
+              return (
+                <Tag key={platform} color={meta.color}>
+                  {PLATFORM_LABELS[platform] || platform}：{meta.text}
+                </Tag>
+              );
+            })}
+          </div>
+        )}
+      </div>
+
       <Descriptions column={1} size="small" bordered>
         <Descriptions.Item label="标题">{article.title}</Descriptions.Item>
         <Descriptions.Item label="Slug">{article.slug}</Descriptions.Item>
@@ -89,7 +202,7 @@ const InfoPanel: React.FC<InfoPanelProps> = ({ articleId }) => {
 
       {links.length > 0 && (
         <div style={{ marginTop: 16 }}>
-          <div style={{ fontWeight: 600, marginBottom: 8, fontSize: 14 }}>外部链接</div>
+          <div style={{ fontWeight: 600, marginBottom: 8, fontSize: 14 }}>外部存档链接</div>
           <Space direction="vertical" style={{ width: '100%' }}>
             {links.map((link) => (
               <Button

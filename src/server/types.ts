@@ -11,6 +11,11 @@ export type Complexity = "simple" | "medium" | "complex";
 
 export const COMPLEXITIES: Complexity[] = ["simple", "medium", "complex"];
 
+/** 内容类型：普通文章 or 播客脚本 */
+export type ContentType = "article" | "podcast";
+
+export const CONTENT_TYPES: ContentType[] = ["article", "podcast"];
+
 export interface ArticleRow {
   id: number;
   title: string;
@@ -20,12 +25,19 @@ export interface ArticleRow {
   project_path: string | null;
   priority: Priority;
   complexity: Complexity | null;
+  content_type: ContentType | null;
   source: string;
   target_platforms: string;
   platform_status: string;
   feishu_url: string | null;
   github_url: string | null;
   wechat_draft_url: string | null;
+  workflow_instance_id?: string | null;
+  workflow_node_id?: string | null;
+  workflow_status?: string | null;
+  source_thought_date?: string | null;
+  publish_release_id?: string | null;
+  publish_synced_at?: string | null;
   created_at: string;
   updated_at: string;
   published_at: string | null;
@@ -38,6 +50,12 @@ export interface Article
   extends Omit<ArticleRow, "target_platforms" | "platform_status"> {
   target_platforms: string[];
   platform_status: PlatformStatusMap;
+  workflow_instance_id: string | null;
+  workflow_node_id: string | null;
+  workflow_status: string | null;
+  source_thought_date: string | null;
+  publish_release_id: string | null;
+  publish_synced_at: string | null;
 }
 
 /** 每个平台的发布状态 */
@@ -106,6 +124,8 @@ export const PLATFORMS = [
   "github", "wechat", "feishu",
   "zhihu", "jianshu", "segmentfault", "juejin", "csdn", "oschina",
   "toutiao", "infoq", "51cto", "shaoshupai", "w2solo",
+  "cnblogs", "sohu", "baijiahao", "xiaohongshu", "bilibili",
+  "tencent_dev", "aliyun_dev",
   // 英文平台
   "devto", "medium", "linkedin", "hashnode", "hackernoon",
   "substack"
@@ -130,7 +150,13 @@ export function mapArticle(row: ArticleRow): Article {
   return {
     ...row,
     target_platforms: safeJsonParse<string[]>(row.target_platforms, []),
-    platform_status: safeJsonParse<PlatformStatusMap>(row.platform_status, {})
+    platform_status: safeJsonParse<PlatformStatusMap>(row.platform_status, {}),
+    workflow_instance_id: row.workflow_instance_id ?? null,
+    workflow_node_id: row.workflow_node_id ?? null,
+    workflow_status: row.workflow_status ?? null,
+    source_thought_date: row.source_thought_date ?? null,
+    publish_release_id: row.publish_release_id ?? null,
+    publish_synced_at: row.publish_synced_at ?? null
   };
 }
 

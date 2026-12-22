@@ -23,6 +23,8 @@ import {
   ArchiveVersion,
   Article,
   Comment,
+  CONTENT_TYPE_BADGE,
+  CONTENT_TYPE_LABELS,
   DiffLine,
   DraftResponse,
   MarkdownParagraph,
@@ -182,6 +184,15 @@ function CommentBubble({
   );
 }
 
+const PUBLISH_HUB_ORIGIN = `http://${"127.0.0.1"}:18770`;
+
+const platformStatusLabel: Record<string, { text: string; tone: string }> = {
+  published: { text: "已发布", tone: "border-emerald-200 bg-emerald-50 text-emerald-800" },
+  publishing: { text: "发布中", tone: "border-amber-200 bg-amber-50 text-amber-800" },
+  failed: { text: "异常", tone: "border-rose-200 bg-rose-50 text-rose-800" },
+  pending: { text: "待发布", tone: "border-slate-200 bg-slate-50 text-slate-600" }
+};
+
 function LinkPanel({ article }: { article: Article | null }) {
   const links = [
     { label: "飞书", href: article?.feishu_url, icon: <Link2 size={15} /> },
@@ -271,6 +282,11 @@ export function ArticleDetailPage() {
   const [diffLines, setDiffLines] = useState<DiffLine[] | null>(null);
   const [diffLoading, setDiffLoading] = useState(false);
   const [diffError, setDiffError] = useState<string | null>(null);
+
+  const [handoffBusy, setHandoffBusy] = useState(false);
+  const [syncBusy, setSyncBusy] = useState(false);
+  const [distMessage, setDistMessage] = useState<string | null>(null);
+  const [distError, setDistError] = useState<string | null>(null);
 
   const loadPage = useCallback(async () => {
     if (invalidArticleId) {
@@ -462,6 +478,58 @@ export function ArticleDetailPage() {
       setDiffError(err instanceof Error ? err.message : "加载版本差异失败");
     } finally {
       setDiffLoading(false);
+    }
+  };
+
+  const releaseUrl = article?.publish_release_id
+    ? `${PUBLISH_HUB_ORIGIN}/?release=${encodeURIComponent(article.publish_release_id)}`
+    : null;
+
+  const handleHandoffPublish = async () => {
+    if (invalidArticleId) return;
+    setHandoffBusy(true);
+    setDistError(null);
+    setDistMessage(null);
+    try {
+      const res = await api.handoffPublish(articleId);
+      if (res.article) setArticle(res.article);
+      if (res.releaseId) {
+        setDistMessage(`已打包送往统一分发台（${res.releaseId}），请前往确认并真实发布。`);
+        if (res.releaseUrl) {
+          window.open(res.releaseUrl, "_blank", "noopener,noreferrer");
+        }
+      } else {
+        setDistMessage("已送往统一分发台。");
+      }
+    } catch (err) {
+      setDistError(err instanceof Error ? err.message : "送去发布失败，请确认分发台已启动");
+    } finally {
+      setHandoffBusy(false);
+    }
+  };
+
+  const handleSyncPublish = async () => {
+    if (invalidArticleId) return;
+    setSyncBusy(true);
+    setDistError(null);
+    setDistMessage(null);
+    try {
+      const res = await api.syncPublish(articleId);
+      if (res.article) setArticle(res.article);
+      const s = res.summary;
+      if (s.totalTasks === 0) {
+        setDistMessage("分发台尚无发布任务（可能仍在等待确认审批）。");
+      } else if (s.allVerifiedPublished) {
+        setDistMessage(`已回读确认全部发布完成（${s.verifiedPublishedCount} 个平台）。`);
+      } else {
+        setDistMessage(
+          `已同步分发台状态：已确认 ${s.verifiedPublishedCount} / 进行中 ${s.inProgressCount} / 异常 ${s.failedCount}`
+        );
+      }
+    } catch (err) {
+      setDistError(err instanceof Error ? err.message : "同步发布状态失败");
+    } finally {
+      setSyncBusy(false);
     }
   };
 
@@ -774,6 +842,15 @@ export function ArticleDetailPage() {
               <span className="rounded-full border border-slate-200 bg-slate-50 px-2 py-0.5 text-xs font-medium text-slate-600">
                 第 {article.review_round} 轮
               </span>
+              {article.content_type ? (
+                <span
+                  className={`rounded-full border px-2 py-0.5 text-xs font-medium ${
+                    CONTENT_TYPE_BADGE[article.content_type]
+                  }`}
+                >
+                  {CONTENT_TYPE_LABELS[article.content_type]}
+                </span>
+              ) : null}
               {article.target_platforms.length > 0 ? (
                 article.target_platforms.map((platform) => (
                   <span
@@ -796,20 +873,61 @@ export function ArticleDetailPage() {
               <p className="mt-2 max-w-4xl text-sm leading-6 text-slate-600">{article.core_claim}</p>
             ) : null}
           </div>
-          <button
-            type="button"
-            className="inline-flex h-10 shrink-0 items-center justify-center gap-2 rounded-md border border-slate-200 bg-white px-3 text-sm font-medium text-slate-700 hover:bg-slate-50"
-            onClick={loadPage}
-          >
-            <RefreshCw size={16} />
-            刷新
-          </button>
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <button
+              type="button"
+              disabled={handoffBusy}
+              className="inline-flex h-10 items-center justify-center gap-2 rounded-md bg-accent px-3.5 text-sm font-medium text-white hover:bg-teal-800 disabled:cursor-not-allowed disabled:opacity-60"
+              onClick={handleHandoffPublish}
+            >
+              <Send size={15} />
+              {handoffBusy ? "打包送出中..." : article.publish_release_id ? "重新送去发布" : "送去发布"}
+            </button>
+            {releaseUrl ? (
+              <>
+                <a
+                  href={releaseUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex h-10 items-center justify-center gap-1.5 rounded-md border border-accent/40 bg-cyan-50 px-3 text-sm font-medium text-accent hover:bg-cyan-100"
+                >
+                  去分发台审批
+                  <ExternalLink size={14} />
+                </a>
+                <button
+                  type="button"
+                  disabled={syncBusy}
+                  className="inline-flex h-10 items-center justify-center gap-1.5 rounded-md border border-slate-200 bg-white px-3 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-60"
+                  onClick={handleSyncPublish}
+                >
+                  <RefreshCw size={15} className={syncBusy ? "animate-spin" : ""} />
+                  {syncBusy ? "同步中..." : "同步发布状态"}
+                </button>
+              </>
+            ) : null}
+            <button
+              type="button"
+              className="inline-flex h-10 items-center justify-center gap-2 rounded-md border border-slate-200 bg-white px-3 text-sm font-medium text-slate-700 hover:bg-slate-50"
+              onClick={loadPage}
+            >
+              <RefreshCw size={16} />
+              刷新
+            </button>
+          </div>
         </div>
 
-        <div className="mt-4 grid gap-3 border-t border-slate-100 pt-4 text-sm text-slate-600 md:grid-cols-4">
+        <div className="mt-4 grid gap-3 border-t border-slate-100 pt-4 text-sm text-slate-600 md:grid-cols-5">
           <div>
             <span className="block text-xs text-slate-400">Slug</span>
             <span className="mt-1 block truncate font-medium text-ink">{article.slug}</span>
+          </div>
+          <div>
+            <span className="block text-xs text-slate-400">内容类型</span>
+            <span className="mt-1 block font-medium text-ink">
+              {article.content_type
+                ? CONTENT_TYPE_LABELS[article.content_type]
+                : "未设置"}
+            </span>
           </div>
           <div>
             <span className="block text-xs text-slate-400">目标读者</span>
@@ -846,7 +964,49 @@ export function ArticleDetailPage() {
             <MobilePanel title="版本历史" icon={<FileText size={16} />} count={archives.length}>
               {versionPanel}
             </MobilePanel>
-            <MobilePanel title="外部链接" icon={<ExternalLink size={16} />}>
+            <MobilePanel title="统一分发" icon={<Send size={16} />}>
+              <div className="grid gap-2 text-xs text-slate-600">
+                {distError ? (
+                  <div className="rounded-md border border-rose-200 bg-rose-50 px-3 py-2 text-rose-800">
+                    {distError}
+                  </div>
+                ) : null}
+                {distMessage ? (
+                  <div className="rounded-md border border-emerald-200 bg-emerald-50 px-3 py-2 text-emerald-800">
+                    {distMessage}
+                  </div>
+                ) : null}
+                {article.publish_release_id ? (
+                  <div className="rounded-md border border-slate-200 bg-slate-50 p-2.5">
+                    <div className="font-mono text-[11px] text-ink">{article.publish_release_id}</div>
+                    <div className="mt-1 text-[11px] text-slate-500">
+                      上次同步：{formatDate(article.publish_synced_at ?? null)}
+                    </div>
+                  </div>
+                ) : (
+                  <p className="text-slate-500">尚未送往统一分发台。审稿通过后点击顶部「送去发布」。</p>
+                )}
+                {Object.keys(article.platform_status).length > 0 ? (
+                  <div className="flex flex-wrap gap-1.5">
+                    {Object.entries(article.platform_status).map(([platform, st]) => {
+                      const meta = platformStatusLabel[st] ?? {
+                        text: st,
+                        tone: "border-slate-200 bg-slate-50 text-slate-600"
+                      };
+                      return (
+                        <span
+                          key={platform}
+                          className={`rounded-full border px-2 py-0.5 text-[11px] font-medium ${meta.tone}`}
+                        >
+                          {PLATFORM_LABELS[platform] ?? platform}：{meta.text}
+                        </span>
+                      );
+                    })}
+                  </div>
+                ) : null}
+              </div>
+            </MobilePanel>
+            <MobilePanel title="外部存档链接" icon={<ExternalLink size={16} />}>
               <LinkPanel article={article} />
             </MobilePanel>
           </div>
@@ -865,6 +1025,53 @@ export function ArticleDetailPage() {
         </div>
 
         <aside className="hidden min-w-0 content-start gap-4 xl:grid">
+          <PanelShell title="统一分发" icon={<Send size={16} />}>
+            <div className="grid gap-2.5 text-xs text-slate-600">
+              {distError ? (
+                <div className="rounded-md border border-rose-200 bg-rose-50 px-3 py-2 text-rose-800">
+                  {distError}
+                </div>
+              ) : null}
+              {distMessage ? (
+                <div className="rounded-md border border-emerald-200 bg-emerald-50 px-3 py-2 text-emerald-800">
+                  {distMessage}
+                </div>
+              ) : null}
+              {article.publish_release_id ? (
+                <div className="rounded-md border border-slate-200 bg-slate-50 p-2.5">
+                  <div className="text-[11px] text-slate-400">分发包编号</div>
+                  <div className="mt-0.5 break-all font-mono text-[11px] font-medium text-ink">
+                    {article.publish_release_id}
+                  </div>
+                  <div className="mt-1 text-[11px] text-slate-500">
+                    上次同步：{formatDate(article.publish_synced_at ?? null)}
+                  </div>
+                </div>
+              ) : (
+                <p className="leading-5 text-slate-500">
+                  审稿通过后点击顶部「送去发布」，系统会打包送到统一分发台，由你确认后再真实发往各平台。
+                </p>
+              )}
+              {Object.keys(article.platform_status).length > 0 ? (
+                <div className="flex flex-wrap gap-1.5">
+                  {Object.entries(article.platform_status).map(([platform, st]) => {
+                    const meta = platformStatusLabel[st] ?? {
+                      text: st,
+                      tone: "border-slate-200 bg-slate-50 text-slate-600"
+                    };
+                    return (
+                      <span
+                        key={platform}
+                        className={`rounded-full border px-2 py-0.5 text-[11px] font-medium ${meta.tone}`}
+                      >
+                        {PLATFORM_LABELS[platform] ?? platform}：{meta.text}
+                      </span>
+                    );
+                  })}
+                </div>
+              ) : null}
+            </div>
+          </PanelShell>
           <PanelShell title="评论列表" icon={<MessageCircle size={16} />}>
             <CommentSummaryPanel comments={comments} />
           </PanelShell>
@@ -874,7 +1081,7 @@ export function ArticleDetailPage() {
           <PanelShell title="版本历史" icon={<FileText size={16} />}>
             {versionPanel}
           </PanelShell>
-          <PanelShell title="外部链接" icon={<ExternalLink size={16} />}>
+          <PanelShell title="外部存档链接" icon={<ExternalLink size={16} />}>
             <LinkPanel article={article} />
           </PanelShell>
         </aside>

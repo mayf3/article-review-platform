@@ -4,6 +4,7 @@ import { apiSecurity, isLoopbackHost, resolveSecurityConfig } from "./security";
 import { initDb } from "./db";
 import { articlesRouter } from "./routes/articles";
 import { articleCommentsRouter, commentsRouter } from "./routes/comments";
+import { dailyThoughtsRouter } from "./routes/daily-thoughts";
 import { filesRouter } from "./routes/files";
 import { reviewsRouter } from "./routes/reviews";
 import { settingsRouter } from "./routes/settings";
@@ -24,6 +25,7 @@ app.get("/api/health", (_req, res) => {
 
 app.use("/api/settings", settingsRouter);
 app.use("/api/tts", ttsRouter);
+app.use("/api/daily-thoughts", dailyThoughtsRouter);
 app.use("/api/reviews", reviewsRouter);
 app.use("/api/comments", commentsRouter);
 app.use("/api/articles/:articleId/comments", articleCommentsRouter);

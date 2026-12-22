@@ -1,6 +1,13 @@
 # article-review-platform 产品边界定义
 
-> 日期：2026-06-07 | 状态：生效中
+> ⚠️ **本文档已过时（DEPRECATED）。**
+> 产品边界已升级为"内容生产平台（Content Production Platform）"，覆盖图文 + 播客 + 视频，
+> 不再排除播客/视频。请以 [`docs/design/content-production-platform-v1.md`](docs/design/content-production-platform-v1.md) 为准。
+> 下方原文保留作为历史记录。
+
+---
+
+> 日期：2026-06-07 | 状态：已过时（见上方说明）
 
 ## 定位
 文章写作 + 审阅 + 发布管理平台。面向内容运营。

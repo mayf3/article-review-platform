@@ -1,0 +1,34 @@
+{
+  "schemaVersion": "1.0",
+  "id": "article-review-platform",
+  "name": "写作与审稿工作台",
+  "domain": "内容创作与发布",
+  "desc": "文章写作、Markdown 阅读/Diff、逐段批注、多轮审稿、随想素材读取与 svc-workflow 实例关联。",
+  "port": 17231,
+  "entryPath": "/",
+  "healthPath": "/api/health",
+  "launchAgent": "com.article-review-canary",
+  "workflows": ["每日随想扫描并创建文章 Workflow v5"],
+  "agents": [
+    "agt_blog-agent",
+    "agt_writing-style-analyst-agent",
+    "agt_article-publisher-agent"
+  ],
+  "apis": [
+    "/api/health",
+    "/api/daily-thoughts",
+    "/api/daily-thoughts/:date",
+    "/api/articles",
+    "/api/reviews",
+    "/api/comments"
+  ],
+  "standards": {
+    "skeleton": "mayf3/mayf3-hybrid-workbench",
+    "visualSystem": "mayf3/sky-air-ui",
+    "artifactContract": "mayf3/primitives#domains/workbench"
+  },
+  "skeletonCompliance": "partial",
+  "workflowConnected": true,
+  "owner": "agt_cto-agent",
+  "lifecycle": "active"
+}

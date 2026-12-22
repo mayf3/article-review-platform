@@ -2,6 +2,8 @@ import { CalendarDays, FileText, Trash2 } from "lucide-react";
 import {
   Article,
   ArticleStatus,
+  CONTENT_TYPE_BADGE,
+  CONTENT_TYPE_LABELS,
   PLATFORM_LABELS,
   PRIORITY_LABELS,
   STATUS_LABELS,
@@ -56,6 +58,15 @@ export function ArticleCard({ article, onOpen, onStatusChange, onDelete }: Artic
         <span className="rounded-full border border-slate-200 bg-slate-50 px-2 py-0.5 text-xs text-slate-600">
           优先级 {PRIORITY_LABELS[article.priority]}
         </span>
+        {article.content_type ? (
+          <span
+            className={`rounded-full border px-2 py-0.5 text-xs font-medium ${
+              CONTENT_TYPE_BADGE[article.content_type]
+            }`}
+          >
+            {CONTENT_TYPE_LABELS[article.content_type]}
+          </span>
+        ) : null}
       </div>
 
       {article.core_claim ? (

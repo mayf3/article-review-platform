@@ -7,6 +7,8 @@ import {
   ARTICLE_STATUSES,
   Article,
   ArticleStatus,
+  CONTENT_TYPE_LABELS,
+  ContentType,
   PRIORITY_LABELS,
   Priority,
   STATUS_LABELS
@@ -28,7 +30,8 @@ export function KanbanPage({ onOpenArticle }: KanbanPageProps) {
     q: "",
     status: "" as ArticleStatus | "",
     priority: "" as Priority | "",
-    platform: ""
+    platform: "",
+    content_type: "" as ContentType | ""
   });
 
   const loadArticles = async () => {
@@ -46,7 +49,7 @@ export function KanbanPage({ onOpenArticle }: KanbanPageProps) {
 
   useEffect(() => {
     void loadArticles();
-  }, [filters.status, filters.priority, filters.platform]);
+  }, [filters.status, filters.priority, filters.platform, filters.content_type]);
 
   const filteredArticles = useMemo(() => {
     const q = filters.q.trim().toLowerCase();
@@ -120,7 +123,7 @@ export function KanbanPage({ onOpenArticle }: KanbanPageProps) {
   };
 
   const resetFilters = () => {
-    setFilters({ q: "", status: "", priority: "", platform: "" });
+    setFilters({ q: "", status: "", priority: "", platform: "", content_type: "" });
   };
 
   return (
@@ -154,7 +157,7 @@ export function KanbanPage({ onOpenArticle }: KanbanPageProps) {
           </div>
         </div>
 
-        <div className="grid gap-3 lg:grid-cols-[minmax(220px,1fr)_160px_160px_160px_auto]">
+        <div className="grid gap-3 lg:grid-cols-[minmax(220px,1fr)_140px_140px_140px_140px_auto]">
           <label className="relative block">
             <Search
               size={17}
@@ -194,6 +197,17 @@ export function KanbanPage({ onOpenArticle }: KanbanPageProps) {
                 {PRIORITY_LABELS[priority]}
               </option>
             ))}
+          </select>
+          <select
+            className="h-10 rounded-md border border-slate-200 bg-white px-3 text-sm text-ink outline-none focus:border-accent"
+            value={filters.content_type}
+            onChange={(event) =>
+              setFilters((current) => ({ ...current, content_type: event.target.value as ContentType | "" }))
+            }
+          >
+            <option value="">全部类型</option>
+            <option value="article">{CONTENT_TYPE_LABELS["article"]}</option>
+            <option value="podcast">{CONTENT_TYPE_LABELS["podcast"]}</option>
           </select>
           <select
             className="h-10 rounded-md border border-slate-200 bg-white px-3 text-sm text-ink outline-none focus:border-accent"

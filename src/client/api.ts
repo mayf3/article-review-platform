@@ -3,12 +3,15 @@ import {
   Article,
   ArticleStatus,
   Comment,
+  ContentType,
   DiffLine,
   DraftResponse,
+  HandoffPublishResponse,
   Priority,
   Review,
   ReviewResponseAction,
   SettingsResponse,
+  SyncPublishResponse,
   VersionResponse
 } from "./types";
 
@@ -16,6 +19,7 @@ interface ArticleListFilters {
   status?: ArticleStatus | "";
   priority?: Priority | "";
   platform?: string;
+  content_type?: ContentType | "";
   q?: string;
 }
 
@@ -26,6 +30,7 @@ export interface ArticlePayload {
   review_round?: number;
   project_path?: string | null;
   priority?: Priority;
+  content_type?: string | null;
   source?: string;
   target_platforms?: string[] | string;
   platform_status?: Record<string, string>;
@@ -92,6 +97,7 @@ export const api = {
         status: filters.status || undefined,
         priority: filters.priority || undefined,
         platform: filters.platform || undefined,
+        content_type: filters.content_type || undefined,
         q: filters.q || undefined
       })
     ),
@@ -112,7 +118,7 @@ export const api = {
     }),
   readDraft: (id: number) => request<DraftResponse>(`/api/articles/${id}/draft`),
   readVersion: (id: number, version: string) =>
-    request<VersionResponse>(`/api/articles/${id}/versions/${encodeURIComponent(version)}`),
+    request<VersionResponse>(`/api/articles/${id}/archives/${encodeURIComponent(version)}`),
   listArchives: (id: number) =>
     request<{ versions: ArchiveVersion[] }>(`/api/articles/${id}/archives`),
   diffVersions: (id: number, from: string, to = "draft") =>
@@ -133,9 +139,13 @@ export const api = {
       method: "POST",
       body: JSON.stringify({ responses })
     }),
-  publishArticle: (id: number) =>
-    request<{ article: Article; publishStatus: Record<string, string> }>(
-      `/api/articles/${id}/publish`,
-      { method: "POST" }
-    )
+  handoffPublish: (id: number, targetPlatforms?: string[]) =>
+    request<HandoffPublishResponse>(`/api/articles/${id}/handoff-publish`, {
+      method: "POST",
+      body: JSON.stringify(targetPlatforms ? { target_platforms: targetPlatforms } : {})
+    }),
+  syncPublish: (id: number) =>
+    request<SyncPublishResponse>(`/api/articles/${id}/sync-publish`, {
+      method: "POST"
+    })
 };
