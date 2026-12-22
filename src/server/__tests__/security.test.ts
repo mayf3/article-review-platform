@@ -53,4 +53,32 @@ describe("API deployment guard", () => {
     security(req as never, {} as never, next);
     expect(next).toHaveBeenCalledTimes(1);
   });
+
+  it("allows unauthenticated requests only when explicitly opted in on loopback", () => {
+    const security = apiSecurity(resolveSecurityConfig({
+      ARTICLE_REVIEW_ALLOW_UNAUTHENTICATED_LOOPBACK: "1",
+    }));
+    const calls: Array<[number, unknown]> = [];
+    const req = (origin: string | undefined) => ({
+      method: "GET",
+      get: (key: string) => key === "Origin" ? origin : undefined
+    });
+    const res = () => ({
+      vary: vi.fn(),
+      setHeader: vi.fn(),
+      status: (code: number) => ({ json: (payload: unknown) => calls.push([code, payload]) })
+    });
+    const next = vi.fn();
+    security(req("https://evil.example") as never, res() as never, next);
+    expect(calls.at(-1)?.[0]).toBe(403);
+    security(req(undefined) as never, res() as never, next);
+    expect(next).toHaveBeenCalledTimes(1);
+  });
+
+  it("refuses unauthenticated opt-in on non-loopback hosts", () => {
+    expect(() => resolveSecurityConfig({
+      ARTICLE_REVIEW_HOST: "0.0.0.0",
+      ARTICLE_REVIEW_ALLOW_UNAUTHENTICATED_LOOPBACK: "1",
+    })).toThrow("Refusing to allow unauthenticated access on non-loopback host");
+  });
 });
