@@ -97,16 +97,29 @@ export function getPublishReleaseUrl(releaseId: string): string {
   return `${PUBLISH_BASE.replace(/\/$/, "")}/?release=${encodeURIComponent(releaseId)}`;
 }
 
-export function buildArticleQaStatus(article: Article): { decision: string; reason: string } {
+export function buildArticleQaStatus(article: Article): {
+  decision: string;
+  status: string;
+  release_eligible: boolean;
+  reason: string;
+  blockers: string[];
+} {
   if (article.status === "approved" || article.status === "publishing" || article.status === "published") {
     return {
       decision: "ARTICLE_APPROVED",
+      status: "APPROVED",
+      release_eligible: true,
       reason: `写作台审稿已通过（当前状态：${article.status}，审稿轮次：${article.review_round}）`,
+      blockers: [],
     };
   }
+  const reason = `文章在写作台尚未审稿通过（当前状态：${article.status}）`;
   return {
     decision: "ARTICLE_NOT_APPROVED",
-    reason: `文章在写作台尚未审稿通过（当前状态：${article.status}）`,
+    status: "BLOCKED",
+    release_eligible: false,
+    reason,
+    blockers: [reason],
   };
 }
 
