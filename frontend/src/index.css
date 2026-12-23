@@ -14,3 +14,15 @@ body {
 #root {
   min-height: 100vh;
 }
+
+.mf-loading-screen {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  height: 60vh;
+}
+
+.mf-loading-label {
+  font-size: 14px;
+  color: var(--mf-ink-muted);
+}
