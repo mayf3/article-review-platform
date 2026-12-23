@@ -27,7 +27,7 @@
     "visualSystem": "mayf3/sky-air-ui",
     "artifactContract": "mayf3/primitives#domains/workbench"
   },
-  "skeletonCompliance": "partial",
+  "skeletonCompliance": "aligned",
   "workflowConnected": true,
   "owner": "agt_cto-agent",
   "lifecycle": "active",
