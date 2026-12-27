@@ -27,8 +27,20 @@
     "visualSystem": "mayf3/sky-air-ui",
     "artifactContract": "mayf3/primitives#domains/workbench"
   },
-  "skeletonCompliance": "partial",
+  "skeletonCompliance": "aligned",
   "workflowConnected": true,
   "owner": "agt_cto-agent",
-  "lifecycle": "active"
+  "lifecycle": "active",
+  "architecture": {
+    "skeleton": "mayf3/mayf3-hybrid-workbench",
+    "visualSystem": "mayf3/sky-air-ui",
+    "artifactContract": "mayf3/primitives#domains/workbench",
+    "alignment": "aligned",
+    "interconnectionBase": "agent-development-governance/packages/workbench-bridge@1.0.0"
+  },
+  "workflowBridge": {
+    "acceptsWorkflowInstanceId": true,
+    "humanApprovalGate": true,
+    "endpoints": ["GET /api/health", "GET /api/articles", "GET /api/reviews"]
+  }
 }

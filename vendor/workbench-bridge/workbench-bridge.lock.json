@@ -1,8 +1,12 @@
 {
   "files": {
-    "js/index.mjs": "189c104ee59eb95e833adee3c1471c3d245c5433c0973066a3845a79699a7b8a"
+    "js/index.mjs": "189c104ee59eb95e833adee3c1471c3d245c5433c0973066a3845a79699a7b8a",
+    "python/workbench_bridge/__init__.py": "975cc5615292303d410e4c9a95543bd665526d8c875aa9c052a0531d4e3e0fad",
+    "python/workbench_bridge/bridge.py": "8340bb8a813208555a558675da9544ef0c3dec86c1e13ca43f705f5a7d44653f",
+    "python/workbench_bridge/envelope.py": "021f3c9d26ff5f1716da778d41142189f2bb54f850499791fb1a0add4de68bf9",
+    "python/workbench_bridge/outbox.py": "4e891365ceda701088b20c5ce416903f52035a7e7b33dea53e10c2338529b271",
+    "python/workbench_bridge/relay.py": "139df601ab37fc08691b622b2e5cf01b444c973b364883c7080c462cd801bb0c"
   },
-  "lang": "js",
-  "source_ref": "agent-development-governance@main",
+  "lang": "both",
   "version": "1.0.0"
 }

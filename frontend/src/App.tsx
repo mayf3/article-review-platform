@@ -30,8 +30,8 @@ const App: React.FC = () => {
             <ErrorBoundary>
               <Layout>
                 <Suspense fallback={
-                  <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', height: '60vh' }}>
-                    <div style={{ fontSize: 14, color: '#999' }}>加载中...</div>
+                  <div className="mf-loading-screen">
+                    <div className="mf-loading-label">加载中...</div>
                   </div>
                 }>
                   <Routes>
