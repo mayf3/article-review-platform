@@ -17,7 +17,11 @@
   "apis": [
     "/api/health",
     "/api/daily-thoughts",
-    "/api/daily-thoughts/:date",
+    "/api/daily-thoughts/:contentId",
+    "/api/articles/:id/versions/:versionId",
+    "/api/articles/:id/style-analysis",
+    "/api/articles/:id/style-analysis/:reviewId",
+    "/api/articles/:id/versions/:versionId/style-analysis",
     "/api/articles",
     "/api/reviews",
     "/api/comments"
@@ -41,6 +45,17 @@
   "workflowBridge": {
     "acceptsWorkflowInstanceId": true,
     "humanApprovalGate": true,
-    "endpoints": ["GET /api/health", "GET /api/articles", "GET /api/reviews"]
+    "endpoints": [
+      "GET /api/health",
+      "GET /api/daily-thoughts/:contentId",
+      "GET /api/articles?contentId=:contentId",
+      "POST /api/articles",
+      "GET /api/articles/:id/versions/:versionId",
+      "POST /api/articles/:id/style-analysis",
+      "GET /api/articles/:id/style-analysis/:reviewId",
+      "GET /api/articles/:id/versions/:versionId/style-analysis",
+      "GET /api/articles",
+      "GET /api/reviews"
+    ]
   }
 }

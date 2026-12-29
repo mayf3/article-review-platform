@@ -151,6 +151,38 @@ export function initDb() {
   addWorkflowAndThoughtColumns();
   addDistributionColumns();
   addReviewedVersionIdColumn();
+  // Keep legacy rows unclaimed. Never collapse two old articles by date.
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS daily_article_sources (
+      content_id TEXT PRIMARY KEY NOT NULL,
+      article_id INTEGER UNIQUE NOT NULL REFERENCES articles(id) ON DELETE RESTRICT,
+      version_id INTEGER UNIQUE NOT NULL REFERENCES content_versions(id) ON DELETE RESTRICT,
+      kind TEXT NOT NULL CHECK (kind IN ('raw', 'distilled')),
+      request_sha256 TEXT NOT NULL CHECK (length(request_sha256) = 64)
+    );
+
+    -- A legacy writer may have checked the date before a concurrent claim committed.
+    CREATE TRIGGER IF NOT EXISTS protect_daily_article_insert
+    BEFORE INSERT ON articles WHEN EXISTS (
+      SELECT 1 FROM daily_article_sources WHERE content_id = NEW.source_thought_date
+    ) BEGIN SELECT RAISE(ABORT, 'DAILY_ARTICLE_BOUND'); END;
+    CREATE TRIGGER IF NOT EXISTS protect_daily_article_update
+    BEFORE UPDATE OF source_thought_date, slug, source, project_path, workflow_instance_id ON articles
+    WHEN EXISTS (
+      SELECT 1 FROM daily_article_sources WHERE content_id = NEW.source_thought_date OR article_id = OLD.id
+    ) BEGIN SELECT RAISE(ABORT, 'DAILY_ARTICLE_BOUND'); END;
+
+    CREATE TABLE IF NOT EXISTS review_style_reports (
+      review_id INTEGER PRIMARY KEY REFERENCES reviews(id) ON DELETE RESTRICT,
+      version_id INTEGER UNIQUE NOT NULL REFERENCES content_versions(id) ON DELETE RESTRICT,
+      analysis TEXT NOT NULL CHECK (length(analysis) > 0),
+      sha256 TEXT NOT NULL CHECK (length(sha256) = 64)
+    );
+    CREATE TRIGGER IF NOT EXISTS protect_style_report_review
+    BEFORE UPDATE ON reviews WHEN EXISTS (
+      SELECT 1 FROM review_style_reports WHERE review_id = OLD.id
+    ) BEGIN SELECT RAISE(ABORT, 'STYLE_REPORT_READ_ONLY'); END;
+  `);
   seedDb();
 }
 
