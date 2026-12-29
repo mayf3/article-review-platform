@@ -4,7 +4,7 @@ import { apiSecurity, isLoopbackHost, resolveSecurityConfig } from "./security";
 import { initDb } from "./db";
 import { articlesRouter } from "./routes/articles";
 import { articleCommentsRouter, commentsRouter } from "./routes/comments";
-import { dailyThoughtsRouter } from "./routes/daily-thoughts";
+import { dailyArticleRoutes } from "./routes/daily-articles";
 import { filesRouter } from "./routes/files";
 import { reviewsRouter } from "./routes/reviews";
 import { settingsRouter } from "./routes/settings";
@@ -25,7 +25,7 @@ app.get("/api/health", (_req, res) => {
 
 app.use("/api/settings", settingsRouter);
 app.use("/api/tts", ttsRouter);
-app.use("/api/daily-thoughts", dailyThoughtsRouter);
+app.use("/api", dailyArticleRoutes(security));
 app.use("/api/reviews", reviewsRouter);
 app.use("/api/comments", commentsRouter);
 app.use("/api/articles/:articleId/comments", articleCommentsRouter);
@@ -64,6 +64,8 @@ app.use((error: unknown, _req: express.Request, res: express.Response, _next: ex
   res.status(500).json({ error: message });
 });
 
-app.listen(port, security.host, () => {
-  console.log(`Article review API running at http://localhost:${port}`);
+const server = app.listen(port, security.host, () => {
+  const address = server.address();
+  const boundPort = address && typeof address === "object" ? address.port : port;
+  console.log(`Article review API running at http://localhost:${boundPort}`);
 });

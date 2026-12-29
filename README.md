@@ -24,6 +24,8 @@
 5. **发布管理** - GitHub/微信/飞书多平台发布、独立状态追踪
 6. **API 优先** - 所有功能通过 REST API 暴露，Agent 程序化调用
 
+每日随想建稿、按内容 ID 查回与提交文风分析见[受管素材接口](docs/design/daily-articles.md)。文风报告仅供独立审阅，发布另行授权。
+
 ## 技术栈
 
 - 前端：React + Vite

@@ -66,7 +66,9 @@ reviewsRouter.get("/queue", (_req, res) => {
 
   const tasks = articles.map((article) => {
     const latest = db
-      .prepare("SELECT * FROM reviews WHERE article_id = ? ORDER BY round DESC, id DESC LIMIT 1")
+      .prepare(`SELECT * FROM reviews WHERE article_id = ?
+        AND NOT EXISTS (SELECT 1 FROM review_style_reports WHERE review_id = reviews.id)
+        ORDER BY round DESC, id DESC LIMIT 1`)
       .get(article.id) as ReviewRow | undefined;
     const previous = db
       .prepare(

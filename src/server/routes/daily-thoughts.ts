@@ -1,13 +1,18 @@
 import fs from "node:fs";
 import path from "node:path";
 import { Router } from "express";
-
-export const DEFAULT_DAILY_THOUGHTS_DIR =
-  "/Users/yanfenma/.openclaw/groups/workspace-oc_f2a6606689691fd7f0a7c7078a0bf2e9/daily-thoughts";
-
-const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+import { createHash } from "node:crypto";
+import { readManagedText } from "../services/managedFiles";
+import {
+  getDailyThoughtsDir, isValidThoughtDate, readDailyThoughtByDate, sourceAvailable
+} from "../services/dailyThoughts";
+export {
+  DEFAULT_DAILY_THOUGHTS_DIR, getDailyThoughtsDir, isValidThoughtDate, readDailyThoughtByDate,
+  type DailyThoughtDetail
+} from "../services/dailyThoughts";
 
 export interface DailyThoughtSummary {
+  contentId: string;
   date: string;
   hasRaw: boolean;
   hasDistilled: boolean;
@@ -17,24 +22,9 @@ export interface DailyThoughtSummary {
   preview: string;
 }
 
-export interface DailyThoughtDetail {
-  date: string;
-  baseDir: string;
-  raw: string | null;
-  distilled: string | null;
-}
-
-export function getDailyThoughtsDir(): string {
-  return process.env.DAILY_THOUGHTS_DIR?.trim() || DEFAULT_DAILY_THOUGHTS_DIR;
-}
-
-export function isValidThoughtDate(date: string): boolean {
-  return DATE_RE.test(date);
-}
-
 function collectDatesFromSubdir(dirPath: string): Map<string, { filePath: string; size: number; mtimeMs: number }> {
   const result = new Map<string, { filePath: string; size: number; mtimeMs: number }>();
-  if (!fs.existsSync(dirPath)) return result;
+  if (!fs.existsSync(dirPath) || !fs.lstatSync(dirPath).isDirectory()) return result;
   for (const entry of fs.readdirSync(dirPath, { withFileTypes: true })) {
     if (!entry.isFile() || !entry.name.endsWith(".md")) continue;
     const base = entry.name.slice(0, -3);
@@ -48,7 +38,9 @@ function collectDatesFromSubdir(dirPath: string): Map<string, { filePath: string
 
 function readPreview(filePath: string, maxLen = 160): string {
   try {
-    const content = fs.readFileSync(filePath, "utf8");
+    const folder = path.dirname(filePath);
+    const content = readManagedText(path.dirname(folder), path.basename(folder), path.basename(filePath));
+    if (content == null) return "";
     const line = content
       .split(/\r?\n/)
       .map((l) => l.trim())
@@ -74,6 +66,7 @@ export function listDailyThoughts(baseDir = getDailyThoughtsDir(), limit = 30): 
     const previewSource = distInfo?.filePath ?? rawInfo?.filePath ?? "";
     return {
       date,
+      contentId: date,
       hasRaw: Boolean(rawInfo),
       hasDistilled: Boolean(distInfo),
       rawBytes: rawInfo?.size ?? 0,
@@ -82,25 +75,6 @@ export function listDailyThoughts(baseDir = getDailyThoughtsDir(), limit = 30): 
       preview: previewSource ? readPreview(previewSource) : ""
     };
   });
-}
-
-export function readDailyThoughtByDate(
-  date: string,
-  baseDir = getDailyThoughtsDir()
-): DailyThoughtDetail | null {
-  if (!isValidThoughtDate(date)) return null;
-  const rawPath = path.join(baseDir, "raw", `${date}.md`);
-  const distPath = path.join(baseDir, "distilled", `${date}.md`);
-  const hasRaw = fs.existsSync(rawPath);
-  const hasDistilled = fs.existsSync(distPath);
-  if (!hasRaw && !hasDistilled) return null;
-
-  return {
-    date,
-    baseDir,
-    raw: hasRaw ? fs.readFileSync(rawPath, "utf8") : null,
-    distilled: hasDistilled ? fs.readFileSync(distPath, "utf8") : null
-  };
 }
 
 export const dailyThoughtsRouter = Router();
@@ -112,30 +86,39 @@ export const dailyThoughtsRouter = Router();
 dailyThoughtsRouter.get("/", (req, res) => {
   const baseDir = getDailyThoughtsDir();
   const limit = Number(req.query.limit) || 30;
-  const exists = fs.existsSync(baseDir);
-  const thoughts = exists ? listDailyThoughts(baseDir, limit) : [];
-  res.json({
-    baseDir,
-    available: exists,
+  if (!sourceAvailable(baseDir)) {
+    res.status(503).json({ available: false, error: "随想目录不可用，请核对 DAILY_THOUGHTS_DIR" });
+    return;
+  }
+  const thoughts = listDailyThoughts(baseDir, limit);
+  res.set("Cache-Control", "private, no-store").json({
+    available: true,
     count: thoughts.length,
     thoughts
   });
 });
 
 /**
- * GET /api/daily-thoughts/:date
- * 只读获取指定日期（YYYY-MM-DD）的 raw 与 distilled 全文。
+ * GET /api/daily-thoughts/:contentId
+ * v11 uses the exact calendar date. Do not infer ownership from legacy prefixes.
  */
-dailyThoughtsRouter.get("/:date", (req, res) => {
-  const date = String(req.params.date ?? "").trim();
-  if (!isValidThoughtDate(date)) {
-    res.status(400).json({ error: "日期格式非法，需为 YYYY-MM-DD" });
+dailyThoughtsRouter.get("/:contentId", (req, res) => {
+  const contentId = req.params.contentId;
+  if (!isValidThoughtDate(contentId)) {
+    res.status(400).json({ error: "contentId 必须是有效的 YYYY-MM-DD 日期" });
     return;
   }
-  const detail = readDailyThoughtByDate(date);
+  const detail = readDailyThoughtByDate(contentId);
   if (!detail) {
-    res.status(404).json({ error: `未找到 ${date} 的随想素材` });
+    res.status(404).json({ error: "未找到随想素材" });
     return;
   }
-  res.json({ thought: detail });
+  const { date, raw, distilled } = detail;
+  const materials = (["raw", "distilled"] as const).flatMap(kind => {
+    const text = detail[kind];
+    return text?.trim() ? [{ kind, sha256: createHash("sha256").update(text).digest("hex") }] : [];
+  });
+  res.set("Cache-Control", "private, no-store").json({
+    contentId, materials, thought: { date, raw, distilled }
+  });
 });
